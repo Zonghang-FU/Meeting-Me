@@ -15,6 +15,7 @@
 ![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
 ![Free](https://img.shields.io/badge/Subscription-%240-16865c)
 ![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
+[![Download](https://img.shields.io/badge/Download-GitHub_Releases-16865c)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
 [English](README.md) · 简体中文 · [Français](README.fr.md) · [Español](README.es.md) · [🚀 快速开始](#快速开始) · [📖 完整指南](GUIDE.md)
 
@@ -96,12 +97,28 @@
 
 ## 🚀 快速开始
 
-需要 **macOS 26.4+** 和兼容的 Xcode（MLX 加速需要 Apple Silicon）。两行命令直接跑起来：
+需要 **Apple Silicon Mac** 与 **macOS 26.4+**。
+
+### 方式一 · 直接下载免编译版（推荐，无需 Xcode）
+
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v1.4-macOS-arm64.zip`。
+2. 解压后将 `Meeting Me.app` 拖入「应用程序（`/Applications`）」。
+3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
+```
+
+### 方式二 · 从源码自行编译
+
+需要兼容的 Xcode，两行命令直接跑起来：
 
 ```sh
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 ```
+
+### 首次使用配置
 
 1. 🌍 点击左侧栏底部的地球图标或在「设置 → 通用」中切换语言（简体中文 / English / Français / Español）。
 2. 🎧 在「声音」选好模式和设备，点一下「测试声音」确认电平跳动。

@@ -15,6 +15,7 @@ Transcripción en vivo en tu GPU · Subtítulos bilingües · Preguntas con cont
 ![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
 ![Free](https://img.shields.io/badge/Subscription-%240-16865c)
 ![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
+[![Download](https://img.shields.io/badge/Download-GitHub_Releases-16865c)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía (CN)](GUIDE.md)
 
@@ -92,12 +93,28 @@ Importa audio o vídeo desde el **Historial**, haz clic en la forma de onda para
 
 ## 🚀 Inicio rápido
 
-Requiere **macOS 26.4+** y un Xcode compatible (Apple Silicon para MLX). Dos comandos y listo:
+Requiere un Mac **Apple Silicon** con **macOS 26.4+**.
+
+### Opción 1 · Descargar app precompilada (sin Xcode)
+
+1. Descarga `Meeting-Me-v1.4-macOS-arm64.zip` desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+2. Descomprime y arrastra `Meeting Me.app` a `/Applications`.
+3. Esta compilación gratuita usa firma ad-hoc (sin notarización de pago de Apple). Si macOS bloquea el primer inicio, ejecuta una vez en Terminal:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
+```
+
+### Opción 2 · Compilar desde el código fuente
+
+Requiere un Xcode compatible. Dos comandos y listo:
 
 ```sh
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 ```
+
+### Configuración inicial
 
 1. 🌍 Cambia el idioma cuando quieras desde el icono del globo en la barra lateral o en **Ajustes → General** (Español, English, Français, 简体中文 o Sistema).
 2. 🎧 Elige el modo y tus dispositivos en **Audio**, y pulsa **Probar audio** para verificar niveles.
