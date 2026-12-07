@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="161" height="20" role="img" aria-label="Apple Silicon: MLX GPU">
+  <title>Apple Silicon: MLX GPU</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+    <stop offset="1" stop-opacity=".1"/>
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="161" height="20" rx="3" fill="#fff"/>
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="92" height="20" fill="#555"/>
+    <rect x="92" width="69" height="20" fill="#16865c"/>
+    <rect width="161" height="20" fill="url(#s)"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">
+    <text aria-hidden="true" x="460" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">Apple Silicon</text>
+    <text x="460" y="140" transform="scale(.1)" fill="#fff">Apple Silicon</text>
+    <text aria-hidden="true" x="1265" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">MLX GPU</text>
+    <text x="1265" y="140" transform="scale(.1)" fill="#fff">MLX GPU</text>
+  </g>
+</svg>

@@ -10,12 +10,12 @@
 
 **💸 $0 订阅 · 🕵️ 免费隐身模式 · ⚡ 本地不限分钟 · 🔐 Keychain 钥匙串存密钥 · 🌍 中/英/法/西四语**
 
-![macOS](https://img.shields.io/badge/macOS-26.4%2B-black)
-![Swift](https://img.shields.io/badge/Swift-Native-F05138)
-![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
-![Free](https://img.shields.io/badge/Subscription-%240-16865c)
-![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
-[![Download](https://img.shields.io/badge/Download-GitHub_Releases-16865c)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
+![macOS](docs/images/badges/macos.svg)
+![Swift](docs/images/badges/swift.svg)
+![MLX](docs/images/badges/mlx.svg)
+![Free](docs/images/badges/free.svg)
+![Keychain](docs/images/badges/keychain.svg)
+[![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
 [English](README.md) · 简体中文 · [Français](README.fr.md) · [Español](README.es.md) · [🚀 快速开始](#快速开始) · [📖 完整指南](GUIDE.md)
 

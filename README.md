@@ -10,12 +10,12 @@ Live GPU transcription · Bilingual captions · Context-aware Q&A · Instant aud
 
 **💸 $0 Subscription · 🕵️ Free Stealth Mode · ⚡ Unlimited Local Minutes · 🔐 macOS Keychain Secrets · 🌍 4-Language UI & Replies**
 
-![macOS](https://img.shields.io/badge/macOS-26.4%2B-black)
-![Swift](https://img.shields.io/badge/Swift-Native-F05138)
-![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
-![Free](https://img.shields.io/badge/Subscription-%240-16865c)
-![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
-[![Download](https://img.shields.io/badge/Download-GitHub_Releases-16865c)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
+![macOS](docs/images/badges/macos.svg)
+![Swift](docs/images/badges/swift.svg)
+![MLX](docs/images/badges/mlx.svg)
+![Free](docs/images/badges/free.svg)
+![Keychain](docs/images/badges/keychain.svg)
+[![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
 English · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Español](README.es.md) · [🚀 Get Started](#get-started) · [📖 Guide (CN)](GUIDE.md)
 

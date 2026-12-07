@@ -10,12 +10,12 @@ Transcripción en vivo en tu GPU · Subtítulos bilingües · Preguntas con cont
 
 **💸 $0 Suscripción · 🕵️ Modo oculto gratis · ⚡ Minutos locales ilimitados · 🔐 Claves en el Llavero de macOS · 🌍 Interfaz y respuestas en 4 idiomas**
 
-![macOS](https://img.shields.io/badge/macOS-26.4%2B-black)
-![Swift](https://img.shields.io/badge/Swift-Native-F05138)
-![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
-![Free](https://img.shields.io/badge/Subscription-%240-16865c)
-![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
-[![Download](https://img.shields.io/badge/Download-GitHub_Releases-16865c)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
+![macOS](docs/images/badges/macos.svg)
+![Swift](docs/images/badges/swift.svg)
+![MLX](docs/images/badges/mlx.svg)
+![Free](docs/images/badges/free.svg)
+![Keychain](docs/images/badges/keychain.svg)
+[![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía (CN)](GUIDE.md)
 
