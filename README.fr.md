@@ -1,0 +1,122 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="128" alt="Meeting Me">
+
+# Meeting Me
+
+**Votre copilote IA gratuit et local pour réunions sur Mac — fini les abonnements hors de prix !** ✨
+
+Transcription en direct sur GPU · Sous-titres bilingues · Q&R intelligentes · Audio vers texte en un clic — 100 % natif sur votre Mac 🚀
+
+**💸 0 $ d’abonnement · 🕵️ Mode discret gratuit · ⚡ Minutes locales illimitées · 🔐 Clés dans le Trousseau macOS · 🌍 Interface & réponses en 4 langues**
+
+![macOS](https://img.shields.io/badge/macOS-26.4%2B-black)
+![Swift](https://img.shields.io/badge/Swift-Native-F05138)
+![MLX](https://img.shields.io/badge/Apple_Silicon-MLX_GPU-16865c)
+![Free](https://img.shields.io/badge/Subscription-%240-16865c)
+![Keychain](https://img.shields.io/badge/Secrets-macOS_Keychain-0A84FF)
+
+[English](README.md) · [简体中文](README.zh-CN.md) · Français · [Español](README.es.md) · [🚀 Démarrage rapide](#démarrage-rapide) · [📖 Guide (CN)](GUIDE.md)
+
+<img src="docs/images/panel.png" width="550" alt="Fenêtre flottante Meeting Me affichant la transcription, la traduction et une réponse avec code">
+
+</div>
+
+Suivez une réunion en langue étrangère avec des sous-titres ultra fluides, remontez dans l’échange si vous avez manqué une phrase et appuyez sur un raccourci quand c’est à votre tour de parler : Meeting Me comprend tout le fil de la discussion et prépare une réponse naturelle basée sur vos propres notes 💬 Une fois l’appel terminé, l’audio multipiste, la transcription horodatée et le compte rendu restent bien au chaud sur votre Mac.
+
+**Tout peut fonctionner 100 % hors ligne sur votre Mac !** Associez Apple Speech ou MLX, la traduction hors ligne d’Apple et Ollama en local : zéro facture d’API, zéro quota mensuel. Meeting Me intègre des interfaces complètes en **français, anglais, chinois simplifié et espagnol** : changez de langue à tout moment et tous les prompts par défaut ainsi que les réponses de l’IA basculent instantanément dans cette langue !
+
+---
+
+## 🔥 Pourquoi choisir Meeting Me plutôt que Cluely ?
+
+[Cluely](https://cluely.com/pricing) coûte une fortune — et surtout son mode discret (**Pro + Undetectability**) grimpe jusqu’à **249,99 $** ! 💸
+
+Meeting Me vous offre gratuitement la protection de fenêtre, la transcription locale sur GPU Apple Silicon, les sous-titres bilingues, des prompts 100 % éditables et un assistant IA complet dans une app Mac ultra légère à **0 $**.
+
+| Ce qui compte pour vous | Meeting Me ✨ | [Tarifs Cluely](https://cluely.com/pricing) |
+| --- | --- | --- |
+| 🕵️ Mode discret & protection | **Inclus gratuitement !** Protection au partage d’écran, masquage éclair, clic traversant, icône Dock personnalisée, raccourcis | Très cher — le mode discret (**Pro + Undetectability**) coûte **249,99 $** |
+| ⏱️ Longues réunions & questions à volonté | **Gratuit, sans quota local ni limite de minutes** | Le plan Starter plafonne les réponses IA et notes ; l’illimité coûte très cher |
+| 🧠 Liberté des modèles | **Vos règles :** 100 % local gratuit ou vos propres clés API | Bloqué sur un abonnement hébergé récurrent |
+| ✍️ Prompts et documents | **Modifiez chaque bouton/prompt** et joignez autant de PDF, docs, notes ou code que voulu | Personnalisation et fichiers limités en Starter |
+| 🌍 Interface & réponses multilingues | **FR / EN / ZH / ES intégrés** — prompts par défaut et réponses IA synchronisés | Paramètres hébergés par défaut |
+| 🔐 Clés & confidentialité | **Toutes les clés API et comptes de service Google sont lus/enregistrés via le Trousseau macOS (Keychain)** ; fichiers locaux, aucun bot en réunion | Traitement dans le cloud |
+
+> 💡 La protection de fenêtre repose sur macOS et l’app de visioconférence et ne garantit pas l’invisibilité dans tous les modes de partage d’écran complet ou d’enregistrement. Vérifiez toujours côté destinataire.
+
+---
+
+## ⚡ Des performances natives Mac bluffantes
+
+Écrit en **Swift, SwiftUI et Core Audio**, le bundle ne pèse qu’environ **14 Mo** (modèles téléchargés à la demande). Zéro lourdeur : si vous utilisez Apple Speech, pas même besoin d’installer Python ou MLX !
+
+| Votre style | Moteur conseillé |
+| --- | --- |
+| 🏃 Démarrage immédiat sans prise de tête | **Apple Speech** — téléchargez un pack hors ligne et c’est parti |
+| 🚀 Puissance maximale du GPU Apple Silicon | **MLX** — Nemotron 3.5 ou Qwen3-ASR 0.6B & 1.7B |
+| 🧩 Accélération gérée par macOS | **Core ML** — Nemotron 3.5 sur votre matériel Apple |
+| ☁️ Vos services préférés | **Google Cloud Speech, Groq, Soniox** ou votre serveur **whisper.cpp** |
+
+📊 **Mesure réelle (M1 Max) :** sur un extrait anglais de 6,02 secondes, Nemotron préchauffé a mis une médiane de **0,24 s avec MLX** et **1,42 s avec Core ML** !
+
+🛡️ **Bascule automatique :** si un moteur cloud rencontre une erreur, Meeting Me passe tout seul sur votre modèle local de secours puis sur Apple Speech, sans jamais basculer inutilement pendant un silence.
+
+---
+
+## 🎯 Une petite fenêtre, quatre usages géniaux
+
+### 01 · 🎙️ Double piste audio & traduction en direct
+Enregistrez le son système et votre micro séparément en visio, ou uniquement le micro en présentiel. Faites défiler la transcription et la traduction séparément sans perdre le fil. Compatible **Apple hors ligne, Google, DeepL, Ollama** et **Google Live Translate**.
+
+### 02 · 🎬 Cours, conférences ou vidéos en VO ? Mode Sous-titres !
+
+<p align="center"><img src="docs/images/subtitles.png" width="760" alt="Fenêtre autonome de sous-titres bilingues"></p>
+
+Capturez uniquement le son système dans un bandeau de sous-titres épuré. Taille du texte, nombre de lignes, opacité et thème clair/sombre réglables en un instant.
+
+### 03 · 🤖 Une IA qui suit vraiment toute la conversation
+Glissez votre ordre du jour, CV ou notes de projet avant l’appel. L’assistant suit chaque prise de parole horodatée et ses corrections :
+
+- **Question :** Repère la dernière question en attente avec toutes ses contraintes.
+- **Réponse :** Rédige une réponse prête à être prononcée, fidèle à vos documents.
+- **Résumé & Relances :** Un moment d’inattention ? Rattrapez le sujet instantanément et obtenez 3 questions de suivi pertinentes.
+- **Capture d’écran ou de zone :** Capturez l’écran ou sélectionnez une zone — rendu Markdown propre, coloration syntaxique et copie en un clic !
+
+Personnalisez chaque prompt dans **Réglages → Prompts** et basculez entre **Gemini, Groq, DeepSeek** et tout serveur **compatible OpenAI (dont Ollama en local)** avec secours automatique.
+
+### 04 · 📂 Un enregistrement déjà prêt ? Importez-le en un clic
+Importez un fichier audio ou vidéo depuis l’**Historique**, cliquez sur la forme d’onde pour sauter exactement au bon passage et exportez en TXT horodaté. Le compte rendu optionnel utilise uniquement la transcription brute : vos questions privées et notes personnelles n’y fuient jamais.
+
+---
+
+## 🚀 Démarrage rapide
+
+Nécessite **macOS 26.4+** et un Xcode compatible (Apple Silicon requis pour MLX). Deux commandes suffisent :
+
+```sh
+./scripts/build.sh
+open "dist/Meeting Me.app"
+```
+
+1. 🌍 Changez de langue quand vous voulez via l’icône globe dans la barre latérale ou **Réglages → Général** (Français, English, 简体中文, Español ou Système).
+2. 🎧 Choisissez votre mode et vos périphériques dans **Audio**, puis cliquez sur **Tester l’audio**.
+3. 🗣️ Téléchargez un pack Apple Speech ou installez un modèle MLX dans **Dictée**.
+4. ▶️ Cliquez sur **Démarrer** ! Les sous-titres fonctionnent même sans configurer de LLM.
+
+Voir [📖 GUIDE.md](GUIDE.md) pour Core ML, l’installation des modèles, les raccourcis et le dépannage.
+
+---
+
+## 🔐 Sécurité & confidentialité avant tout
+
+- **Stockage dans le Trousseau macOS (Keychain) :** toutes les clés API (Gemini, Groq, DeepSeek, Compatible OpenAI, Google Cloud, Soniox, DeepL) ainsi que les **fichiers JSON de compte de service Google Cloud** sont exclusivement lus et enregistrés via le **Trousseau d’accès macOS (Keychain)** — jamais en clair dans un fichier de configuration.
+- **Vos fichiers restent chez vous :** enregistrements, transcriptions et comptes rendus sont stockés dans `~/Documents/Meeting Me`. Pensez à obtenir le consentement des participants et à respecter les règles de vos réunions, examens ou entretiens. Pour un usage 100 % hors ligne, vérifiez vos moteurs principal/secours, le résumé automatique et la synchronisation iCloud.
+
+---
+
+<div align="center">
+
+**Zonghang FU** · Made with love in Paris ❤️
+
+</div>

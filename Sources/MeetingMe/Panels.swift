@@ -1,0 +1,358 @@
+import SwiftUI
+
+enum CaptionMetrics {
+    static func row(_ size: Double) -> CGFloat { ceil(size * 1.48) }
+    static func height(_ s: Settings) -> CGFloat {
+        let source = row(s.fontSize) * CGFloat(s.lines)
+        let target = s.translationVisible ? row(s.fontSize) * CGFloat(s.translatedLines) : 0
+        return source + target + (source > 0 && target > 0 ? 8 : 0)
+    }
+}
+
+/// Each caption area owns an independent scroll position. Follow the live
+/// edge only while the reader is at the bottom, including after text reflow.
+struct CaptionHistory: NSViewRepresentable {
+    let content: String, size: Double, light: Bool
+    final class Scroll: NSScrollView {
+        let text = NSTextView()
+        var last = "", width: CGFloat = 0, size: Double = 0, light = false
+        override func layout() {
+            super.layout()
+            if abs(contentSize.width - width) > 0.5 { refresh(last, size, light, force: true) }
+        }
+        func refresh(_ value: String, _ fontSize: Double, _ isLight: Bool, force: Bool = false) {
+            guard fontSize > 0, contentSize.width > 1 else { return }
+            guard force || value != last || fontSize != size || isLight != light else { return }
+            let old = contentView.bounds
+            let follow = text.frame.height - old.maxY < 5 || last.isEmpty
+            let selection = text.selectedRange()
+            let style = NSMutableParagraphStyle()
+            style.minimumLineHeight = CaptionMetrics.row(fontSize);
+            style.maximumLineHeight = style.minimumLineHeight
+            style.lineBreakMode = .byWordWrapping
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: fontSize),
+                .foregroundColor: isLight ? NSColor.black : NSColor.white, .paragraphStyle: style,
+            ]
+            let restyle = size != fontSize || light != isLight
+            width = contentSize.width; size = fontSize; light = isLight
+            if let storage = text.textStorage {
+                let common =
+                    restyle || storage.string != last
+                    ? "" : value.commonPrefix(with: storage.string, options: .literal)
+                let start = common.utf16.count
+                storage.replaceCharacters(
+                    in: NSRange(location: start, length: storage.length - start),
+                    with: NSAttributedString(string: String(value.dropFirst(common.count)), attributes: attrs))
+                if NSMaxRange(selection) <= storage.length { text.setSelectedRange(selection) }
+            }
+            last = value
+            guard let container = text.textContainer, let layout = text.layoutManager else { return }
+            container.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+            layout.ensureLayout(for: container)
+            let height = max(contentSize.height, ceil(layout.usedRect(for: container).height))
+            text.setFrameSize(NSSize(width: width, height: height))
+            let end = max(0, height - contentSize.height)
+            contentView.scroll(to: NSPoint(x: 0, y: follow ? end : min(end, max(0, old.minY))))
+            reflectScrolledClipView(contentView)
+        }
+    }
+    func makeNSView(context: Context) -> Scroll {
+        let scroll = Scroll()
+        scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true;
+        scroll.scrollerStyle = .overlay
+        let text = scroll.text
+        text.isEditable = false; text.isSelectable = true; text.drawsBackground = false;
+        text.textContainerInset = .zero
+        text.textContainer?.lineFragmentPadding = 0; text.textContainer?.widthTracksTextView = false
+        text.isHorizontallyResizable = false; text.isVerticallyResizable = true; text.usesFindBar = true
+        scroll.documentView = text
+        return scroll
+    }
+    func updateNSView(_ scroll: Scroll, context: Context) {
+        if scroll.contentSize.width <= 1 {
+            scroll.last = content; scroll.size = size; scroll.light = light
+        } else {
+            scroll.refresh(content, size, light)
+        }
+    }
+}
+struct CaptionAreas: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        VStack(spacing: 8) {
+            if s.settings.lines > 0 {
+                let text = s.sourceText
+                CaptionHistory(
+                    content: text.isEmpty ? tr("正在听…", en: "Listening...", fr: "Écoute…", es: "Escuchando…", in: l) : text,
+                    size: s.settings.fontSize, light: s.settings.light
+                )
+                .frame(height: CaptionMetrics.row(s.settings.fontSize) * CGFloat(s.settings.lines))
+            }
+            if s.settings.translationVisible {
+                let text = s.targetText
+                CaptionHistory(
+                    content: text.isEmpty ? tr("等待译文…", en: "Waiting for translation...", fr: "En attente de traduction…", es: "Esperando traducción…", in: l) : text,
+                    size: s.settings.fontSize, light: s.settings.light
+                )
+                .frame(height: CaptionMetrics.row(s.settings.fontSize) * CGFloat(s.settings.translatedLines))
+            }
+        }.frame(height: CaptionMetrics.height(s.settings))
+    }
+}
+struct DragRegion: NSViewRepresentable {
+    final class Handle: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var acceptsFirstResponder: Bool { false }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) {}
+}
+struct HoverButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+    struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hover = false
+        @Environment(\.isEnabled) var enabled
+        var body: some View {
+            configuration.label.padding(.horizontal, 6).frame(minHeight: 25)
+                .background(
+                    Color.primary.opacity(configuration.isPressed ? 0.25 : hover ? 0.17 : 0.055),
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(hover ? 0.42 : 0)))
+                .contentShape(Rectangle()).onHover { hover = $0 }.opacity(enabled ? 1 : 0.52)
+        }
+    }
+}
+struct PanelSurface: ViewModifier {
+    let settings: Settings
+    func body(content: Content) -> some View {
+        content.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(
+                (settings.light ? Color.white : Color(red: 0.055, green: 0.079, blue: 0.105)).opacity(
+                    settings.opacity), in: RoundedRectangle(cornerRadius: 17)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.primary.opacity(0.19)))
+            .foregroundStyle(settings.light ? Color.black : .white).tint(settings.light ? Color.black : .white)
+            .environment(\.colorScheme, settings.light ? .light : .dark)
+    }
+}
+struct MicChoice: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        if s.offerMicSwitch {
+            HStack {
+                Text(tr("麦克风无声，切换采集？", en: "No mic audio. Switch capture?", fr: "Micro muet. Changer de capture ?", es: "Micrófono sin audio. ¿Cambiar captura?", in: l)).lineLimit(1)
+                Button(tr("切换", en: "Switch", fr: "Changer", es: "Cambiar", in: l)) { s.switchMicrophone() }
+                Button(tr("保持", en: "Keep", fr: "Garder", es: "Mantener", in: l)) { s.keepMicrophone() }
+            }.font(.caption).buttonStyle(HoverButton())
+        }
+    }
+}
+struct PanelHeader: View {
+    @ObservedObject var s: Session
+    let compact: Bool
+    var body: some View {
+        let l = s.lang
+        HStack(spacing: 4) {
+            HStack(spacing: 8) {
+                if !compact {
+                    Circle().fill(.red).frame(width: 7, height: 7); Text(clockText(s.elapsed)).monospacedDigit()
+                    ForEach(s.settings.mode.sources, id: \.self) { src in
+                        Image(systemName: src == .mic ? "mic" : "speaker.wave.2")
+                        Capsule().fill(Color.primary.opacity(0.16)).frame(width: 22, height: 4).overlay(
+                            alignment: .leading
+                        ) {
+                            Capsule().fill(Color.primary).frame(width: 22 * (s.levels[src] ?? 0), height: 4)
+                        }
+                    }
+                }
+                if !s.silent.isEmpty {
+                    Text(
+                        s.silent.count > 1
+                            ? tr("两路无声", en: "Both silent", fr: "Deux pistes muettes", es: "Ambas mudas", in: l)
+                            : (s.silent.first?.label(in: l) ?? "") + tr("无声", en: " silent", fr: " muet", es: " sin audio", in: l)
+                    ).font(.caption).lineLimit(1).fixedSize()
+                } else if s.passThrough {
+                    Text(tr("直通", en: "Pass", fr: "Clic", es: "Paso", in: l)).font(.caption)
+                } else if compact && !s.banner.isEmpty {
+                    Text(s.banner).font(.caption).lineLimit(1)
+                }
+                Spacer(minLength: 5)
+                Image(systemName: "line.3.horizontal").font(.caption)
+                Spacer(minLength: 5)
+            }.frame(maxWidth: .infinity, minHeight: 26).overlay(DragRegion())
+            if !compact {
+                Button {
+                    s.settings.stealth.toggle()
+                } label: {
+                    Label(
+                        s.settings.stealth
+                            ? tr("隐身模式", en: "Stealth", fr: "Discret", es: "Oculto", in: l)
+                            : tr("正常模式", en: "Normal", fr: "Normal", es: "Normal", in: l),
+                        systemImage: s.settings.stealth ? "eye.slash" : "eye")
+                }
+                Button {
+                    s.windows?.setPassThrough(!s.passThrough)
+                } label: {
+                    Image(systemName: "cursorarrow")
+                }.accessibilityLabel(tr("鼠标直通", en: "Click-Through", fr: "Clic traversant", es: "Paso de clic", in: l))
+            }
+            Button {
+                s.toggleTranslation()
+            } label: {
+                Image(systemName: s.settings.translationVisible ? "captions.bubble.fill" : "captions.bubble")
+            }.accessibilityLabel(tr("切换翻译", en: "Toggle Translation", fr: "Basculer la traduction", es: "Alternar traducción", in: l))
+            Button {
+                s.windows?.hideBriefly()
+            } label: {
+                Image(systemName: "timer")
+            }.accessibilityLabel(tr("限时隐藏", en: "Hide Briefly", fr: "Masquer brièvement", es: "Ocultar brevemente", in: l))
+            Button {
+                s.windows?.togglePanelMenu()
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+            }.accessibilityLabel(tr("小窗设置", en: "Panel Settings", fr: "Réglages de la fenêtre", es: "Ajustes del panel", in: l))
+            if !compact {
+                Button {
+                    s.windows?.toggleHidden()
+                } label: {
+                    Image(systemName: "minus")
+                }.accessibilityLabel(tr("隐藏", en: "Hide", fr: "Masquer", es: "Ocultar", in: l))
+            }
+            Button(
+                s.changing
+                    ? tr("保存中", en: "Saving", fr: "Enreg.", es: "Guard.", in: l)
+                    : tr("结束", en: "End", fr: "Fin", es: "Fin", in: l)
+            ) { Task { await s.stop() } }.disabled(s.changing)
+        }.buttonStyle(HoverButton()).font(.callout)
+    }
+}
+struct PanelMenu: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("小窗设置", en: "Panel Settings", fr: "Réglages", es: "Ajustes del panel", in: l)).font(.headline)
+                Spacer()
+                Button(tr("主窗口", en: "Main Window", fr: "Fenêtre principale", es: "Ventana principal", in: l)) { s.windows?.showMain() }
+                Button {
+                    s.windows?.closePanelMenu()
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel(tr("关闭设置", en: "Close Settings", fr: "Fermer les réglages", es: "Cerrar ajustes", in: l)).keyboardShortcut(.escape, modifiers: [])
+            }
+            Divider()
+            PanelControls(s: s)
+        }.padding(16).frame(width: 320)
+            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(.black.opacity(0.15)))
+            .foregroundStyle(.black).tint(.black).environment(\.colorScheme, .light)
+    }
+}
+struct SubtitleOverlay: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        VStack(spacing: 5) {
+            PanelHeader(s: s, compact: true); MicChoice(s: s); CaptionAreas(s: s)
+        }
+        .modifier(PanelSurface(settings: s.settings))
+    }
+}
+struct Overlay: View {
+    @ObservedObject var s: Session
+    @State private var hint = ""
+    var body: some View {
+        let l = s.lang
+        VStack(alignment: .leading, spacing: 7) {
+            PanelHeader(s: s, compact: false)
+            MicChoice(s: s)
+            CaptionAreas(s: s)
+            Divider()
+            HStack(spacing: 3) {
+                ForEach(Action.meeting, id: \.self) { a in
+                    Button(a.buttonTitle(in: l)) { s.ask(a) }.disabled(s.busy || s.changing)
+                        .accessibilityLabel(a.title(in: l))
+                        .accessibilityHint(Shortcut.label(a, s.settings, in: l))
+                }
+                Spacer(minLength: 0)
+                Divider().frame(height: 18)
+                ForEach(Action.pictures, id: \.self) { a in
+                    Button {
+                        s.ask(a)
+                    } label: {
+                        Image(
+                            systemName: a == .solve
+                                ? "chevron.left.forwardslash.chevron.right"
+                                : a == .bilingual ? "character.bubble" : "camera")
+                    }
+                    .disabled(s.busy || s.changing).accessibilityLabel(a.title(in: l)).onHover {
+                        hint = $0 ? a.title(in: l) + "  " + Shortcut.label(a, s.settings, in: l) : ""
+                    }
+                }
+                Button {
+                    s.windows?.selectRegion()
+                } label: {
+                    Image(systemName: "viewfinder")
+                }.disabled(s.busy || s.changing).accessibilityLabel(Action.region.title(in: l)).onHover {
+                    hint = $0 ? Action.region.title(in: l) + "  " + Shortcut.binding(3, s.settings).label(in: l) : ""
+                }
+                Button {
+                    s.collapsed.toggle()
+                } label: {
+                    Image(systemName: s.collapsed ? "chevron.down" : "chevron.up")
+                }
+            }.font(.callout).buttonStyle(HoverButton())
+                .overlay(alignment: .topTrailing) {
+                    if !hint.isEmpty {
+                        Text(hint).font(.caption).padding(5)
+                            .background(
+                                s.settings.light ? Color.white : .black, in: RoundedRectangle(cornerRadius: 5)
+                            )
+                            .offset(y: -28).allowsHitTesting(false)
+                    }
+                }
+            if !s.collapsed {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            ForEach(s.replies) { reply in
+                                AnswerView(reply: reply, folder: s.meeting?.folder, size: s.settings.fontSize, lang: l).id(
+                                    reply.id)
+                                Divider()
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.onChange(of: s.replies.last?.id, initial: true) { _, id in
+                        if let id { proxy.scrollTo(id, anchor: .top) }
+                    }
+                }
+                if s.settings.asr == .nemo { PreparationView(model: s.preparation, lang: l) }
+                if s.settings.asr.localModel != nil && !s.mlxStatus.isEmpty { Text(s.mlxStatus).font(.callout) }
+                if !s.banner.isEmpty { Text(s.banner).font(.caption).lineLimit(2) }
+                if let message = s.notices.last {
+                    HStack(alignment: .top) {
+                        Image(systemName: "exclamationmark.circle")
+                        Text(message).font(.callout).lineLimit(3).textSelection(.enabled)
+                        Spacer()
+                        Button {
+                            s.notices.removeAll { $0 == message }
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                    }.buttonStyle(.plain)
+                }
+            }
+            AskBar(s: s)
+        }.modifier(PanelSurface(settings: s.settings))
+            .onChange(of: s.replies.count) { _, _ in s.collapsed = false }
+            .onChange(of: s.notices.last) { _, value in if value != nil { s.collapsed = false } }
+
+    }
+}

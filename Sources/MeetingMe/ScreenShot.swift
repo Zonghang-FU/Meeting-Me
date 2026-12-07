@@ -1,0 +1,89 @@
+import AppKit
+import ScreenCaptureKit
+
+struct RegionCapture {
+    let display: UInt32
+    let rect: CGRect
+    let size: CGSize
+}
+enum ScreenShot {
+    static let follow = UInt32.max
+    static func crop(_ rect: CGRect, screen: CGSize, pixels: CGSize) -> CGRect {
+        let sx = pixels.width / screen.width, sy = pixels.height / screen.height
+        return CGRect(
+            x: rect.minX * sx, y: (screen.height - rect.maxY) * sy, width: rect.width * sx, height: rect.height * sy
+        ).integral.intersection(CGRect(origin: .zero, size: pixels))
+    }
+    static func capture(_ s: Settings, overlay: UInt32, region: CGRect? = nil, screen: CGSize? = nil) async throws
+        -> Data
+    {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let id = region != nil || s.display == follow ? overlay : (s.display == 0 ? CGMainDisplayID() : s.display)
+        let l = s.resolvedLanguage
+        guard let display = content.displays.first(where: { $0.displayID == id }) else {
+            throw Failure(tr("所选显示器已断开，请重新选择。", en: "Selected display is disconnected. Choose another display.", fr: "L'écran sélectionné est déconnecté. Choisis-en un autre.", es: "La pantalla seleccionada está desconectada. Elige otra.", in: l))
+        }
+        let apps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        guard !apps.isEmpty else { throw Failure(tr("无法确认已排除 Meeting Me 窗口，已取消截图。", en: "Could not verify Meeting Me windows were excluded; screenshot cancelled.", fr: "Impossible de confirmer l'exclusion des fenêtres Meeting Me ; capture annulée.", es: "No se pudo confirmar la exclusión de ventanas de Meeting Me; captura cancelada.", in: l)) }
+        let filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        let scale = Double(filter.pointPixelScale)
+        config.width = Int(Double(display.width) * scale); config.height = Int(Double(display.height) * scale)
+        config.showsCursor = false
+        var image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        if let region, let screen {
+            let bounds = crop(region, screen: screen, pixels: CGSize(width: image.width, height: image.height))
+            guard !bounds.isEmpty, let cropped = image.cropping(to: bounds) else { throw Failure(tr("选区为空", en: "Selection is empty", fr: "Sélection vide", es: "La selección está vacía", in: l)) }
+            image = cropped
+        }
+        if !s.originalImage, max(image.width, image.height) > 1920 {
+            let ratio = 1920.0 / Double(max(image.width, image.height))
+            let width = max(1, Int(Double(image.width) * ratio)), height = max(1, Int(Double(image.height) * ratio))
+            guard
+                let ctx = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { throw Failure(tr("无法缩放截图", en: "Could not resize screenshot", fr: "Impossible de redimensionner la capture", es: "No se pudo redimensionar la captura", in: l)) }
+            ctx.interpolationQuality = .high
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            guard let resized = ctx.makeImage() else { throw Failure(tr("无法缩放截图", en: "Could not resize screenshot", fr: "Impossible de redimensionner la capture", es: "No se pudo redimensionar la captura", in: l)) }
+            image = resized
+        }
+        guard
+            let data = NSBitmapImageRep(cgImage: image).representation(
+                using: .jpeg, properties: [.compressionFactor: s.originalImage ? 0.98 : 0.84])
+        else { throw Failure(tr("无法编码截图", en: "Could not encode screenshot", fr: "Impossible d'encoder la capture", es: "No se pudo codificar la captura", in: l)) }
+        return data
+    }
+}
+final class RegionView: NSView {
+    var done: ((CGRect?) -> Void)?
+    private var start: NSPoint?, rect: CGRect?
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    override func mouseDown(with event: NSEvent) { start = convert(event.locationInWindow, from: nil) }
+    override func mouseDragged(with event: NSEvent) {
+        guard let start else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        rect = CGRect(
+            x: min(p.x, start.x), y: min(p.y, start.y), width: abs(p.x - start.x), height: abs(p.y - start.y)
+        ).intersection(bounds)
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        mouseDragged(with: event)
+        guard let rect, rect.width >= 4, rect.height >= 4 else { done?(nil); return }
+        done?(rect)
+    }
+    override func rightMouseDown(with event: NSEvent) { done?(nil) }
+    override func cancelOperation(_ sender: Any?) { done?(nil) }
+    override func keyDown(with event: NSEvent) { if event.keyCode == 53 { done?(nil) } }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.withAlphaComponent(0.16).setFill(); bounds.fill()
+        if let rect {
+            NSColor.clear.setFill(); rect.fill(using: .copy)
+            NSColor.systemMint.setStroke(); let path = NSBezierPath(rect: rect); path.lineWidth = 2; path.stroke()
+        }
+    }
+}

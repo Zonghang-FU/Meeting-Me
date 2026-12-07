@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=${CONFIGURATION:-release}
+swift build -c "$mode" -j 6 --product MeetingMe
+bin=$(swift build -c "$mode" --show-bin-path)
+target="$PWD/dist/Meeting Me.app"
+mkdir -p "$PWD/dist"
+stage=$(mktemp -d "$PWD/dist/.stage.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Meeting Me.app"
+mkdir -p "$app/Contents/"{MacOS,Resources}
+cp Resources/{mlx_worker.py,download_qwen.py,qwen-models.json,Launch.icns} scripts/install-mlx.sh "$app/Contents/Resources/"
+cp Resources/Info.plist "$app/Contents/"
+cp "$bin/MeetingMe" "$app/Contents/MacOS/"
+swift scripts/icon.swift "$stage/AppIcon.iconset"
+iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+if [[ -d Vendor/FluidAudio ]]; then
+  cp -R Vendor/FluidAudio/{LICENSE,ThirdPartyLicenses} "$app/Contents/Resources/"
+fi
+codesign --force --sign "${SIGN_IDENTITY:--}" --timestamp=none "$app"
+codesign --verify --strict "$app"
+if [[ -d "$target" ]]; then
+  # Atomic exchange avoids modifying a signed executable in place.
+  python3 - "$app" "$target" <<'PY'
+import ctypes, os, sys
+lib = ctypes.CDLL(None, use_errno=True)
+if lib.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 2):
+    err = ctypes.get_errno()
+    raise OSError(err, os.strerror(err))
+PY
+else
+  mv "$app" "$target"
+fi
+echo "$target"

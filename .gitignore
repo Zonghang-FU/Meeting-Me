@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+Vendor/
+dist/
+.DS_Store
+.env*
+*.xcuserstate

@@ -1,0 +1,742 @@
+import AVFoundation
+import AppKit
+import Combine
+import ScreenCaptureKit
+
+enum Page: Hashable { case home, settings, history }
+@MainActor final class Session: ObservableObject {
+    @Published var settings = Settings() {
+        didSet {
+            persist { try Store.save(settings, to: Store.preferences) }
+            if settings.uiLanguage != oldValue.uiLanguage {
+                L10n.current = settings.resolvedLanguage
+                sourceCache = nil
+                targetCache = nil
+                windows?.updateLanguage()
+            }
+            if settings.mode != oldValue.mode || settings.showMic != oldValue.showMic { sourceCache = nil }
+            if settings.stealth != oldValue.stealth { windows?.privacy() }
+            if settings.asr == .nemo && oldValue.asr != .nemo { preparation.prepare() }
+            if settings.asr != oldValue.asr { prepareMLX() }
+            if settings.bindings != oldValue.bindings || settings.hotkeys != oldValue.hotkeys
+                || settings.shortcutStyle != oldValue.shortcutStyle
+                || settings.hideKey != oldValue.hideKey || settings.hideModifiers != oldValue.hideModifiers
+            {
+                windows?.registerShortcuts()
+            }
+            if settings.minimumPanelWidth != oldValue.minimumPanelWidth || settings.lines != oldValue.lines
+                || settings.translatedLines != oldValue.translatedLines
+                || settings.fontSize != oldValue.fontSize
+                || settings.windowTranslation != oldValue.windowTranslation
+                || settings.translator != oldValue.translator
+            {
+                windows?.sizePanels()
+            }
+            if settings.normalIcon != oldValue.normalIcon || settings.stealthIcon != oldValue.stealthIcon {
+                windows?.updateIcon()
+            }
+            if settings.subtitles != oldValue.subtitles && recording {
+                windows?.switchOverlay()
+            }
+            if settings.translationVisible != oldValue.translationVisible && recording && !changing {
+                configureTranslation(resuming: true)
+            }
+            if active && !changing && (settings.mic != oldValue.mic || settings.directMic != oldValue.directMic) {
+                directMic = settings.directMic; restart(.mic)
+            }
+        }
+    }
+    @Published var draft = Meeting() { didSet { persist { try Store.save(draft, to: Store.draft) } } }
+    @Published var page = Page.home
+    @Published var archives = [Meeting]()
+    @Published var meeting: Meeting?
+    @Published var recording = false
+    @Published var preview = false
+    @Published var changing = false
+    @Published private(set) var currentASR = [Source: ASR]()
+    @Published var levels = [Source: Double]()
+    @Published var elapsed = 0.0
+    @Published var silent = [Source]()
+    @Published var lines = [Line]() { didSet { sourceCache = nil } }
+    @Published var translations = [Line]() { didSet { targetCache = nil } }
+    @Published var pending = [Source: Line]() { didSet { sourceCache = nil } }
+    @Published var translating = [Source: Line]() { didSet { targetCache = nil } }
+    @Published var collapsed = false { didSet { windows?.sizePanels() } }
+    @Published var passThrough = false
+    @Published var detail = false
+    @Published var banner = ""
+    let preparation = ModelPreparation()
+    @Published private(set) var mlxStatus = ""
+    @Published private(set) var managingModel: LocalModel?
+    @Published private(set) var modelMessage = ""
+    var lang: AppLanguage { settings.resolvedLanguage }
+    func manage(_ model: LocalModel, remove: Bool) {
+        guard !active, !changing, !importing, managingModel == nil else { return }
+        managingModel = model
+        modelMessage = remove
+            ? tr("正在移到废纸篓", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
+            : tr("正在准备本机环境并下载模型", en: "Preparing local runtime and downloading model...", fr: "Préparation de l'environnement local et téléchargement…", es: "Preparando entorno local y descargando modelo…", in: lang)
+        Task {
+            defer { managingModel = nil }
+            do {
+                if remove {
+                    await MLXSpeech.worker(model).unload()
+                    try FileManager.default.trashItem(at: model.folder, resultingItemURL: nil)
+                    modelMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: lang)
+                } else {
+                    try await MLXSpeech.install(model)
+                    modelMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: lang)
+                    if settings.asr.localModel == model { prepareMLX() }
+                }
+            } catch { modelMessage = error.localizedDescription }
+        }
+    }
+    private var preparationID = UUID()
+    func prepareMLX() {
+        let token = UUID()
+        preparationID = token
+        mlxStatus = ""
+        guard let model = settings.asr.localModel, model.installed else {
+            Task { for item in LocalModel.allCases { await MLXSpeech.worker(item).unload() } }
+            return
+        }
+        mlxStatus = tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + settings.asr.title(in: lang)
+        Task {
+            guard preparationID == token else { return }
+            defer { if preparationID == token { mlxStatus = "" } }
+            do {
+                if !active && !importing {
+                    for item in LocalModel.allCases where item != model { await MLXSpeech.worker(item).unload() }
+                }
+                try await MLXSpeech.worker(model).warm(model)
+            } catch {
+                if preparationID == token {
+                    warn(tr("MLX 加载失败 · ", en: "MLX load failed · ", fr: "Échec du chargement MLX · ", es: "Error al cargar MLX · ", in: lang) + error.localizedDescription)
+                }
+            }
+        }
+    }
+    private var bannerTask: Task<Void, Never>?
+    private var signatures = [Source: String](), retries = [Source: Double]()
+    private var switching = Set<Source>()
+    private var useAlternate = false
+    @Published private(set) var directMic = false
+    private var queuedRestarts = Set<Source>()
+    func switchMicrophone() {
+        guard active, !changing else { return }
+        resetSilencePrompt()
+        directMic.toggle()
+        restart(.mic)
+    }
+    @Published private(set) var offerMicSwitch = false {
+        didSet { if oldValue != offerMicSwitch { windows?.sizePanels() } }
+    }
+    private var dismissedSilence = false
+    private var zeroSince: Double?
+    func keepMicrophone() {
+        offerMicSwitch = false
+        dismissedSilence = true
+    }
+    private func resetSilencePrompt() {
+        zeroSince = nil
+        dismissedSilence = false
+        if offerMicSwitch { offerMicSwitch = false }
+    }
+    private var unstable = [Source: String]()
+    private var probing = Set<Source>()
+    private var translationEpoch = UUID(), translationStart = 0.0
+    private var skippedPrefix = [Source: String]()
+    @Published var importing = false
+    @Published var importProgress = 0.0
+    var importJob: Task<Void, Never>?
+    private var summaryPending = false
+    private var lastCheckpoint = -1
+    private var previousDraft = [Line]()
+    private var changeObserver: NSObjectProtocol?
+    // Audio meters update continuously. Only rebuild a caption history when its text changes.
+    private var sourceCache: String?, targetCache: String?
+    var sourceText: String {
+        if let sourceCache { return sourceCache }
+        let text = visibleLines.map { ($0.speaker.components(separatedBy: " · ").first ?? "") + "  " + $0.text }
+            .joined(separator: "\n")
+        sourceCache = text
+        return text
+    }
+    var targetText: String {
+        if let targetCache { return targetCache }
+        let micPrefix = tr("麦克风  ", en: "Mic  ", fr: "Micro  ", es: "Mic  ", in: lang)
+        let text = ordered(translations + Array(translating.values)).map {
+            (L10n.isMicTranslationSpeaker($0.speaker) ? micPrefix : "") + $0.text
+        }.joined(separator: "\n")
+        targetCache = text
+        return text
+    }
+    var visibleLines: [Line] {
+        guard settings.mode == .both && !settings.showMic else { return timeline }
+        return timeline.filter { !Mode.allBothMicSpeakers.contains($0.speaker) }
+    }
+    @Published var replies = [Reply]()
+    @Published var question = ""
+    @Published var progress = ""
+    @Published var notices = [String]()
+    weak var windows: Windows?
+    private var origin = 0.0, heard = [Source: Double](), received = [Source: Double]()
+    private var devices = [Source: Capture](), pipes = [Source: AudioPipe]()
+    private var feeds = [Source: AsyncStream<Frame>.Continuation]()
+    private var readers = [Task<Void, Never>](), workers = [Task<Void, Never>]()
+    private var captions = [Source: Captions](), generation = UUID()
+    private var questionTask: Task<Void, Never>?, requestID = UUID()
+    private var timer: Timer?
+    var active: Bool { recording || preview }
+    var timeline: [Line] { ordered(lines + Array(pending.values)) }
+    var busy: Bool { !progress.isEmpty }
+    init() {
+        if FileManager.default.fileExists(atPath: Store.preferences.path) {
+            do { settings = try Store.settings() } catch {
+                warn(tr("无法读取设置 · ", en: "Failed to load settings · ", fr: "Impossible de lire les réglages · ", es: "No se pudieron cargar los ajustes · ") + error.localizedDescription)
+            }
+        }
+        L10n.current = settings.resolvedLanguage
+        changeObserver = NotificationCenter.default.addObserver(forName: .routeChanged, object: nil, queue: .main) {
+            [weak self] note in
+            guard let text = note.object as? String else { return }
+            Task { @MainActor in self?.flash(text) }
+        }
+        if settings.asr == .nemo { preparation.prepare() }
+        if settings.asr.localModel != nil { prepareMLX() }
+        if let d = try? Store.load(Meeting.self, Store.draft) { draft = d }
+        refresh()
+    }
+    func toggleTranslation() {
+        var next = settings
+        if next.translationVisible {
+            next.windowTranslation = false
+        } else {
+            next.windowTranslation = true
+            if next.translatedLines == 0 { next.translatedLines = 2 }
+            if next.translator == .off { next.translator = .apple }
+        }
+        settings = next
+    }
+    func persist(_ work: () throws -> Void) {
+        do { try work() } catch {
+            warn(tr("保存失败 · ", en: "Save failed · ", fr: "Échec de l'enregistrement · ", es: "Error al guardar · ", in: lang) + error.localizedDescription)
+        }
+    }
+    func flash(_ text: String) {
+        bannerTask?.cancel(); banner = text
+        bannerTask = Task {
+            try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { banner = "" }
+        }
+    }
+    func warn(_ text: String) {
+        if !notices.contains(text) { notices.append(text); if notices.count > 8 { notices.removeFirst() } }
+    }
+    func refresh() { do { archives = try Store.meetings() } catch { warn(error.localizedDescription) } }
+    func removeMeeting(_ item: Meeting, trashFiles: Bool) {
+        guard !active, !changing, !importing, !busy else {
+            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", fr: "Attends la fin de la tâche en cours avant de supprimer.", es: "Espera a que termine la tarea actual antes de eliminar.", in: lang))
+            return
+        }
+        do {
+            try Store.removeMeeting(item, trashFiles: trashFiles)
+            if meeting?.id == item.id {
+                meeting = nil; detail = false; lines = []; translations = []; replies = []
+                pending = [:]; translating = [:]; question = ""
+            }
+            refresh()
+            flash(
+                trashFiles
+                    ? tr("会议文件夹已移到废纸篓", en: "Meeting folder moved to Trash", fr: "Dossier de réunion déplacé dans la Corbeille", es: "Carpeta de reunión movida a la Papelera", in: lang)
+                    : tr("已从历史移除，文件保存在原目录", en: "Removed from history; files kept on disk", fr: "Retiré de l'historique ; fichiers conservés sur le disque", es: "Eliminado del historial; archivos conservados en disco", in: lang))
+        } catch {
+            warn(tr("删除失败 · ", en: "Delete failed · ", fr: "Échec de la suppression · ", es: "Error al eliminar · ", in: lang) + error.localizedDescription)
+        }
+    }
+    func open(_ m: Meeting) {
+        guard !active, !changing else { return }
+        cancelQuestion(); meeting = m; question = ""
+        lines = Store.transcript(m); translations = ordered(Store.rows(Line.self, "translations", m))
+        replies = Store.rows(Reply.self, "answers", m); pending = [:]; translating = [:]; page = .history;
+        detail = true
+    }
+    func addFiles(live: Bool) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.message = tr(
+            "添加可提取文字的 PDF、Word、RTF、Markdown、代码或纯文本。提取的文字会随提问发送。",
+            en: "Add text-extractable PDF, Word, RTF, Markdown, code, or plain text files. Extracted text is sent with your questions.",
+            fr: "Ajoute des fichiers PDF, Word, RTF, Markdown, code ou texte brut. Le texte extrait est envoyé avec tes questions.",
+            es: "Añade archivos PDF, Word, RTF, Markdown, código o texto plano. El texto extraído se enviará con tus preguntas.",
+            in: lang)
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            do {
+                let item = try Store.attachment(url)
+                if live { meeting?.files.append(item); saveCurrent() } else { draft.files.append(item) }
+            } catch { warn(url.lastPathComponent + " · " + error.localizedDescription) }
+        }
+    }
+    func saveCurrent() { if let m = meeting { persist { try Store.save(m) } } }
+    func start(test: Bool) async {
+        guard managingModel == nil else {
+            warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: lang))
+            return
+        }
+        guard !active, !changing, !importing else { return }
+        changing = true; defer { changing = false }
+        let s = settings
+        currentASR = [:]
+        notices = []; levels = [:]; silent = []; elapsed = 0; heard = [:]; received = [:]
+        if s.mode.sources.contains(.mic), !(await AVCaptureDevice.requestAccess(for: .audio)) {
+            warn(tr(
+                "未获麦克风权限，请在系统设置的「隐私与安全性」中允许 Meeting Me。",
+                en: "Microphone permission denied. Allow Meeting Me in System Settings → Privacy & Security.",
+                fr: "Accès au micro refusé. Autorise Meeting Me dans Réglages Système → Confidentialité et sécurité.",
+                es: "Permiso de micrófono denegado. Permite a Meeting Me en Ajustes del Sistema → Privacidad y seguridad.",
+                in: lang))
+            return
+        }
+        var m = draft
+        m.id = UUID(); m.mode = s.mode; m.start = Date()
+        if m.title.clean.isEmpty {
+            m.title = m.start.formatted(date: .abbreviated, time: .shortened) + " · " + s.mode.title(in: lang)
+        }
+        origin = ProcessInfo.processInfo.systemUptime
+        let token = UUID(); generation = token
+        if !test {
+            lastCheckpoint = -1; previousDraft = []
+            do { try Store.create(&m) } catch { warn(error.localizedDescription); return }
+            cancelQuestion(); meeting = m; lines = []; translations = []; replies = []; pending = [:];
+            translating = [:]; question = ""
+            recording = true; windows?.registerShortcuts()
+            if s.asr == .nemo { preparation.prepare() }
+            if s.asr.localModel != nil { prepareMLX() }
+            await GoogleAuth.shared.reset()
+            configureTranslation(resuming: false)
+        } else {
+            preview = true
+        }
+        do {
+            signatures = [:]; retries = [:]; switching = []; queuedRestarts = []; probing = []; unstable = [:];
+            resetSilencePrompt()
+            directMic = s.directMic
+            useAlternate = s.useScreenAudio && s.output.isEmpty
+            // Allocate both recordings before opening either device.
+            for src in s.mode.sources.reversed() {
+                let (stream, input) = AsyncStream<Frame>.makeStream()
+                let pipe = try AudioPipe(
+                    url: test ? nil : m.audio(src), origin: origin,
+                    deliver: { data, end in
+                        input.yield(Frame(data: data, end: end))
+                    }, error: { [weak self] text in Task { @MainActor in self?.warn(src.label + " · " + text) } })
+                pipes[src] = pipe
+                let capture = Capture(src); devices[src] = capture
+                if !test { recognize(src, s, token) }
+                readers.append(
+                    Task { [weak self] in
+                        for await frame in stream {
+                            guard let self, self.generation == token else { return }
+                            self.receive(src, frame)
+                        }
+                    })
+                inputs[src] = input
+            }
+            // Give Bluetooth a short head start to negotiate its input profile.
+            // A blocked microphone must not hold up system recording.
+            let connections = s.mode.sources.reversed().map { src in
+                Task {
+                    guard let capture = devices[src], let pipe = pipes[src] else { return }
+                    do {
+                        if src == .system && s.mode == .both { try await Task.sleep(for: .milliseconds(350)) }
+                        try await connect(src, capture, pipe)
+                    } catch {
+                        capture.stop()
+                        warn(src.label(in: lang) + tr("连接失败，将自动重试 · ", en: " connection failed, retrying · ", fr: " : échec de connexion, nouvelle tentative · ", es: " falló al conectar, reintentando · ", in: lang) + error.localizedDescription)
+                        if src == .mic && !dismissedSilence { offerMicSwitch = true }
+                    }
+                }
+            }
+            for task in connections { await task.value }
+            timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tick() }
+            }
+            if let timer { RunLoop.main.add(timer, forMode: .common) }
+            if !test { draft = Meeting(); windows?.showOverlay() }
+        } catch {
+            warn(error.localizedDescription)
+            await shutdown()
+        }
+    }
+    private func connect(_ src: Source, _ capture: Capture, _ pipe: AudioPipe) async throws {
+        let uid = src == .mic ? settings.mic : settings.output
+        let direct = directMic, alternate = src == .system && useAlternate
+        try await connectWithDeadline { [self, capture] in
+            // A route can change during startup, before the first watchdog poll.
+            let signature = await Task.detached { Device.signature(src, uid: uid) }.value
+            try Task.checkCancellation()
+            if alternate {
+                try await capture.screenAudio(pipe) { [weak self, weak capture] message in
+                    guard let self, let capture, self.devices[src] === capture else { return }
+                    self.warn(message)
+                    self.useAlternate = false
+                    self.restart(src)
+                }
+            } else {
+                try await capture.start(src, uid: uid, direct: direct, pipe: pipe)
+            }
+            try await MainActor.run {
+                try Task.checkCancellation()
+                guard self.devices[src] === capture else { throw CancellationError() }
+                self.signatures[src] = signature
+            }
+        }
+    }
+    func alternateAudio() {
+        guard settings.output.isEmpty, !changing, !switching.contains(.system) else { return }
+        useAlternate.toggle(); restart(.system)
+    }
+    func restart(_ src: Source) {
+        guard !changing, let pipe = pipes[src] else { return }
+        if switching.contains(src) { queuedRestarts.insert(src); return }
+        let token = generation
+        switching.insert(src); retries[src] = elapsed; unstable[src] = nil
+        devices[src]?.stop()
+        let capture = Capture(src); devices[src] = capture
+        Task {
+            defer {
+                if generation == token {
+                    switching.remove(src)
+                    if queuedRestarts.remove(src) != nil { restart(src) }
+                }
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(400))
+                guard generation == token, !changing, active else { return }
+                try await connect(src, capture, pipe)
+                guard generation == token, !changing, active else { capture.stop(); return }
+                flash(
+                    src.label(in: lang)
+                        + tr("已重新连接", en: " reconnected", fr: " reconnecté", es: " reconectado", in: lang)
+                        + (src == .system
+                            ? (useAlternate ? " · ScreenCaptureKit" : " · Core Audio")
+                            : (directMic
+                                ? tr(" · 直接输入", en: " · Direct Input", fr: " · Entrée directe", es: " · Entrada directa", in: lang)
+                                : tr(" · 共享输入", en: " · Shared Input", fr: " · Entrée partagée", es: " · Entrada compartida", in: lang))))
+            } catch {
+                capture.stop()
+                guard generation == token, !changing else { return }
+                if src == .system && useAlternate { useAlternate = false }
+                if src == .mic && !dismissedSilence { offerMicSwitch = true }
+                signatures[src] = nil
+                warn(src.label(in: lang) + tr("重连失败，将重试 · ", en: " reconnect failed, retrying · ", fr: " : échec de reconnexion, nouvelle tentative · ", es: " falló al reconectar, reintentando · ", in: lang) + error.localizedDescription)
+            }
+        }
+    }
+    private var inputs = [Source: AsyncStream<Frame>.Continuation]()
+    private func recognize(_ src: Source, _ s: Settings, _ token: UUID) {
+        let (stream, feed) = AsyncStream<Frame>.makeStream(bufferingPolicy: .bufferingOldest(1200))
+        feeds[src] = feed
+        workers.append(
+            Task { [weak self] in
+                defer { feed.finish() }
+                do {
+                    try await Recognition.run(
+                        stream, s, src,
+                        { [weak self] text, time, final in
+                            guard let self, self.generation == token else { return }
+                            self.transcript(src, text, time, final)
+                        },
+                        { [weak self] message in
+                            guard let self, self.generation == token else { return }
+                            self.warn(src.label + " · " + message)
+                            self.flash(src.label + " · " + message)
+                        },
+                        selected: { [weak self] backend in
+                            guard let self, self.generation == token else { return }
+                            self.currentASR[src] = backend
+                        })
+                } catch {
+                    if self?.generation == token {
+                        self?.currentASR[src] = nil
+                        self?.warn(src.label(in: self?.lang ?? L10n.current) + tr("转录中断，录音继续 · ", en: " transcription stopped; recording continues · ", fr: " : transcription interrompue, l'enregistrement continue · ", es: ": transcripción detenida, la grabación continúa · ", in: self?.lang ?? L10n.current) + error.localizedDescription)
+                    }
+                }
+            })
+    }
+    private func receive(_ src: Source, _ frame: Frame) {
+        let rms = frame.data.level
+        levels[src] = min(1, max(0, (20 * log10(max(0.00001, rms)) + 60) / 54))
+        received[src] = frame.end
+        if rms > 0.002 { heard[src] = frame.end }
+        if src == .mic { observeMicrophone(rms, start: frame.start, end: frame.end) }
+        if let feed = feeds[src], case .dropped = feed.yield(frame) {
+            warn(src.label(in: lang) + tr("转录处理跟不上，部分片段仅保留录音。", en: " transcription fell behind; some segments were kept only in the recording.", fr: " : la transcription prend du retard ; certains passages ne sont gardés qu'en audio.", es: ": la transcripción se retrasó; algunos fragmentos solo quedaron grabados.", in: lang))
+        }
+        if src == .system && frame.start >= translationStart { captions[src]?.audio(frame) }
+    }
+    func observeMicrophone(_ level: Double, start: Double, end: Double) {
+        guard level == 0 else { resetSilencePrompt(); return }
+        zeroSince = zeroSince ?? start
+        if !dismissedSilence, !offerMicSwitch, let zeroSince, end - zeroSince >= 6 {
+            offerMicSwitch = true
+        }
+    }
+    func tick() {
+        guard active else { return }
+        elapsed = ProcessInfo.processInfo.systemUptime - origin
+        for src in devices.keys where elapsed - (received[src] ?? 0) > 1 { levels[src] = 0 }
+        silent = devices.keys.filter { elapsed - (heard[$0] ?? 0) >= Double(settings.silence) }
+        if recording, let m = meeting, Int(elapsed) != lastCheckpoint {
+            lastCheckpoint = Int(elapsed)
+            let current = ordered(Array(pending.values))
+            if current != previousDraft {
+                persist { try Store.save(current, to: m.folder.appendingPathComponent("pending.json")) }
+                previousDraft = current
+            }
+        }
+        for caption in captions.values { caption.tick() }
+        for src in Array(devices.keys) where !probing.contains(src) && !switching.contains(src) {
+            let token = generation, uid = src == .mic ? settings.mic : settings.output
+            probing.insert(src)
+            Task {
+                let signature = await Task.detached { Device.signature(src, uid: uid) }.value
+                guard generation == token else { return }
+                probing.remove(src)
+                guard active, !changing, !switching.contains(src) else { return }
+                checkRoute(src, signature)
+            }
+        }
+    }
+    private func checkRoute(_ src: Source, _ current: String) {
+        let stalled = elapsed - (received[src] ?? 0) > 5
+        let changed = signatures[src] != current
+        let stableChange = changed && unstable[src] == current
+        unstable[src] = changed ? current : nil
+        guard elapsed - (retries[src] ?? -10) > 5 else { return }
+        if stableChange {
+            if src == .mic { resetSilencePrompt() }
+            restart(src)
+        } else if src == .mic && stalled {
+            if !dismissedSilence { offerMicSwitch = true }
+            restart(src)
+        } else if src == .system && stalled && (retries[src] ?? -1) < (received[src] ?? 0) {
+            // Some output devices send no callbacks while idle. Retry once
+            // per interruption, then wait for data or a physical route change.
+            restart(src)
+        }
+    }
+    private func configureTranslation(resuming: Bool) {
+        translationEpoch = UUID()
+        let epoch = translationEpoch
+        captions.values.forEach { $0.cancel() }; captions.removeAll(); translating.removeAll()
+        translationStart = resuming ? ProcessInfo.processInfo.systemUptime - origin : 0
+        skippedPrefix = pending.mapValues(\.text)
+        for src in settings.mode.sources {
+            guard let options = settings.translation(for: src) else { continue }
+            captions[src] = Captions(
+                options,
+                output: { [weak self] text, time, final in
+                    guard let self, self.translationEpoch == epoch else { return }
+                    self.caption(src, text, time, final)
+                },
+                notice: { [weak self] message in
+                    guard let self, self.translationEpoch == epoch else { return }
+                    if L10n.isSwitchMessage(message) {
+                        self.flash(src.label(in: self.lang) + " · " + message)
+                    } else {
+                        self.warn(src.label(in: self.lang) + " · " + message)
+                    }
+                })
+            captions[src]?.start()
+        }
+    }
+    func transcript(_ src: Source, _ text: String, _ time: Double, _ final: Bool) {
+        guard let m = meeting else { return }
+        let prior = pending[src]
+        let line = Line(
+            id: prior?.id ?? UUID(), time: max(0, time), speaker: m.mode.speaker(src, in: lang), text: text.clean,
+            partial: !final)
+        pending[src] = final || line.text.isEmpty ? nil : line
+        guard !line.text.isEmpty else { return }
+        if final {
+            lines.append(line)
+            persist { try Store.append(line, "transcript", m) }
+        }
+        guard let captions = captions[src] else { return }
+        var translated = line
+        if let prefix = skippedPrefix[src] {
+            if final { skippedPrefix[src] = nil }
+            guard line.text.hasPrefix(prefix) else { return }
+            translated.text = String(line.text.dropFirst(prefix.count)).clean
+            translated.time = max(translationStart, time)
+        }
+        guard translated.time >= translationStart, !translated.text.isEmpty else { return }
+        captions.accept(translated)
+    }
+    private func caption(_ src: Source, _ text: String, _ time: Double, _ final: Bool) {
+        guard let m = meeting, !text.clean.isEmpty else { return }
+        let line = Line(
+            id: translating[src]?.id ?? UUID(), time: time,
+            speaker: src == .mic ? L10n.micTranslationSpeaker(in: lang) : L10n.systemTranslationSpeaker(in: lang),
+            text: text.clean, partial: !final)
+        translating[src] = final ? nil : line
+        if final { translations.append(line); persist { try Store.append(line, "translations", m) } }
+    }
+    func stop() async {
+        guard active, !changing else { return }
+        changing = true; await shutdown(); changing = false
+    }
+    private func shutdown() async {
+        let wasRecording = recording, end = Date()
+        windows?.closePanelMenu()
+        resetSilencePrompt()
+        windows?.setPassThrough(false); windows?.cancelSelection()
+        timer?.invalidate(); timer = nil
+        devices.values.forEach { $0.stop() }; devices.removeAll()
+        let time = ProcessInfo.processInfo.systemUptime - origin
+        for pipe in pipes.values { persist { try pipe.close(time) } }
+        pipes.removeAll()
+        inputs.values.forEach { $0.finish() }; inputs.removeAll()
+        for reader in readers { await reader.value }
+        readers.removeAll()
+        feeds.values.forEach { $0.finish() }; feeds.removeAll()
+        let token = generation, tasks = workers, translators = captions
+        let drain = Task {
+            for worker in tasks { await worker.value }
+            guard generation == token else { return }
+            for (src, line) in pending { transcript(src, line.text, line.time, true) }
+            for c in translators.values { await c.finish() }
+        }
+        if !(await waitForDrain(drain, seconds: 18)) {
+            warn(tr("收尾超时，保留已收到的字幕和录音。", en: "Finalizing timed out; received captions and audio were saved.", fr: "Délai de finalisation dépassé ; les sous-titres reçus et l'audio sont conservés.", es: "Tiempo de cierre agotado; se conservaron los subtítulos y el audio.", in: lang))
+            tasks.forEach { $0.cancel() }; translators.values.forEach { $0.cancel() }; drain.cancel()
+        }
+        for (src, line) in pending { transcript(src, line.text, line.time, true) }
+        for (src, line) in translating { caption(src, line.text, line.time, true) }
+        workers.removeAll(); captions.removeAll(); generation = UUID(); translationEpoch = UUID()
+        preview = false; recording = false; windows?.registerShortcuts(); silent = []; levels = [:]
+        if wasRecording {
+            meeting?.end = end; lines = ordered(lines); translations = ordered(translations)
+            saveCurrent()
+            if let m = meeting {
+                persist {
+                    try Store.save([Line](), to: m.folder.appendingPathComponent("pending.json"))
+                    let text = TranscriptExport.text(lines)
+                    try text.write(
+                        to: m.folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+                }
+            }
+            refresh(); page = .history; detail = true
+            windows?.finishedMeeting()
+            if settings.autoSummary && !lines.isEmpty
+                && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
+            {
+                if busy { summaryPending = true } else { ask(.summary) }
+            }
+        }
+    }
+    func cancelQuestion() {
+        requestID = UUID(); questionTask?.cancel(); questionTask = nil; progress = ""; runPendingSummary()
+    }
+    private func runPendingSummary() { if summaryPending { summaryPending = false; ask(.summary) } }
+    func ask(_ action: Action, selection: RegionCapture? = nil) {
+        guard let m = meeting, !busy else { return }
+        let text = action == .chat ? question.clean : ""
+        if action == .chat && text.isEmpty { return }
+        let title = text.isEmpty ? action.title(in: lang) : text
+        let s = settings.prioritized, snapshot = timeline, history = replies, token = UUID(), now = Date()
+        guard (action == .region) == (selection != nil) else { return }
+        let display = windows?.panelDisplay ?? CGMainDisplayID()
+        requestID = token
+        progress = tr("准备完整会议上下文", en: "Preparing full meeting context...", fr: "Préparation du contexte de la réunion…", es: "Preparando contexto de la reunión…", in: lang)
+        questionTask = Task {
+            defer { if requestID == token { progress = ""; questionTask = nil; runPendingSummary() } }
+            do {
+                let prompt = try await Task.detached {
+                    try Prompt(
+                        action, settings: s, meeting: m, lines: snapshot, history: history, question: text, now: now
+                    )
+                }.value
+                var jpeg: Data?
+                if let selection {
+                    progress = tr("正在发送框选截图", en: "Capturing selected region...", fr: "Capture de la zone sélectionnée…", es: "Capturando área seleccionada…", in: lang)
+                    jpeg = try await ScreenShot.capture(
+                        s, overlay: selection.display, region: selection.rect, screen: selection.size)
+                } else if Action.pictures.contains(action) {
+                    progress = tr("正在截取所选显示器", en: "Capturing selected display...", fr: "Capture de l'écran sélectionné…", es: "Capturando pantalla seleccionada…", in: lang)
+                    jpeg = try await ScreenShot.capture(s, overlay: display)
+                }
+                try Task.checkCancellation()
+                guard requestID == token, meeting?.id == m.id else { return }
+                let (answer, model) = try await Models.answer(s, prompt, jpeg) { status in
+                    if self.requestID == token {
+                        self.progress = status; if L10n.isSwitchMessage(status) { self.flash(status) }
+                    }
+                }
+                guard requestID == token, meeting?.id == m.id else { return }
+                var reply = Reply(
+                    question: title, answer: answer, model: model, turn: prompt.turn, isSummary: action == .summary)
+                if let jpeg {
+                    let file = reply.id.uuidString + ".jpg"
+                    try jpeg.write(to: m.folder.appendingPathComponent(file), options: .atomic)
+                    reply.image = file
+                }
+                replies.append(reply); persist { try Store.append(reply, "answers", m) }
+                if action == .chat && question.clean == text { question = "" }
+                if action == .summary {
+                    meeting?.applySummary(answer); saveCurrent()
+                    persist {
+                        try answer.write(
+                            to: m.folder.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
+                    }
+                    refresh()
+                }
+            } catch { if requestID == token { warn(error.localizedDescription) } }
+        }
+    }
+}
+
+// Do not wait indefinitely for an uncooperative speech engine or network
+// request. The generation token rejects late results after the deadline.
+@MainActor private final class DrainGate {
+    var continuation: CheckedContinuation<Bool, Never>?
+    func finish(_ result: Bool) { continuation?.resume(returning: result); continuation = nil }
+}
+@MainActor func waitForDrain(_ task: Task<Void, Never>, seconds: Double) async -> Bool {
+    let gate = DrainGate()
+    return await withCheckedContinuation { continuation in
+        gate.continuation = continuation
+        Task {
+            await task.value; gate.finish(true)
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(seconds)); gate.finish(false)
+        }
+    }
+}
+
+private actor ConnectionGate {
+    var result: Result<Void, Error>?
+    var waiting: CheckedContinuation<Void, Error>?
+    func wait() async throws {
+        if let result { return try result.get() }
+        try await withCheckedThrowingContinuation { waiting = $0 }
+    }
+    func resolve(_ value: Result<Void, Error>) {
+        guard result == nil else { return }
+        result = value; waiting?.resume(with: value); waiting = nil
+    }
+}
+func connectWithDeadline(seconds: Double = 7, _ work: @escaping () async throws -> Void) async throws {
+    let gate = ConnectionGate()
+    let operation = Task {
+        do { try await work(); await gate.resolve(.success(())) } catch { await gate.resolve(.failure(error)) }
+    }
+    let timeout = Task {
+        try? await Task.sleep(for: .seconds(seconds))
+        if !Task.isCancelled { await gate.resolve(.failure(Failure(tr("音频设备响应超时", en: "Audio device timed out", fr: "Délai dépassé pour le périphérique audio", es: "Tiempo de espera agotado para el dispositivo de audio")))) }
+    }
+    defer { operation.cancel(); timeout.cancel() }
+    try await gate.wait()
+}

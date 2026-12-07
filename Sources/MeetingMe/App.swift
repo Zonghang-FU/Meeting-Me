@@ -1,0 +1,813 @@
+import Carbon.HIToolbox
+import SwiftUI
+
+#if DEBUG
+    import ScreenCaptureKit
+#endif
+
+@main struct MeetingMeApp {
+    @MainActor static func main() {
+        // A failed optional model worker must surface as a write error.
+        signal(SIGPIPE, SIG_IGN)
+        let app = NSApplication.shared
+        let windows = Windows()
+        app.delegate = windows
+        withExtendedLifetime(windows) { app.run() }
+    }
+}
+final class FloatingPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    // A hosting view installed as the window root resets AppKit's size limits
+    // during layout. Keep the frame under AppKit control across caption updates.
+    func host<Content: View>(_ content: Content) {
+        let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        let host = NSHostingView(rootView: content)
+        host.sizingOptions = []
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        contentView = container
+    }
+}
+@MainActor final class Windows: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let session = Session()
+    private var main: NSWindow!, panel: FloatingPanel!, status: NSStatusItem!
+    private var protection: Timer?
+    let keys = HotKeys()
+    private var holdOriginal: Bool?
+    private var holdTimer: Timer?
+    private var panelMenu: FloatingPanel?
+    private var menuMonitors = [Any]()
+    private var selection = [FloatingPanel]()
+    private var passItem: NSMenuItem?
+    var panelDisplay: UInt32 { current.screen?.displayID ?? CGMainDisplayID() }
+    private var hidden = false
+    private var subtitles: FloatingPanel!
+    private var temporary: Task<Void, Never>?
+    private var displayEpoch = UUID()
+    private var expandedHeight: CGFloat = 520
+    private var wasCollapsed = false
+    private var current: FloatingPanel { session.settings.subtitles ? subtitles : panel }
+    private var watchers = [NSObjectProtocol]()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+            if AudioCheck.enabled {
+                NSApp.setActivationPolicy(.accessory)
+                Task {
+                    await AudioCheck.run(session); NSApp.terminate(nil)
+                }
+                return
+            }
+        #endif
+        session.windows = self
+        NSApp.setActivationPolicy(.regular)
+        main = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered,
+            defer: false)
+        main.title = "Meeting Me"; main.titleVisibility = .hidden; main.titlebarAppearsTransparent = true
+        main.isReleasedWhenClosed = false; main.delegate = self
+        main.contentView = NSHostingView(rootView: Dashboard(s: session))
+        main.minSize = NSSize(width: 850, height: 610); main.center(); main.setFrameAutosaveName("MeetingMeMain")
+        panel = FloatingPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 450),
+            styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.title = "Meeting Me"; panel.isReleasedWhenClosed = false; panel.isOpaque = false;
+        panel.backgroundColor = .clear
+        panel.level = .floating; panel.hidesOnDeactivate = false; panel.becomesKeyOnlyIfNeeded = true
+        panel.isMovableByWindowBackground = false; panel.hasShadow = true; panel.isExcludedFromWindowsMenu = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        panel.host(Overlay(s: session))
+        panel.minSize = NSSize(width: 620, height: 330); panel.center();
+        panel.setFrameAutosaveName("MeetingMePanel")
+        subtitles = FloatingPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 190),
+            styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+        subtitles.title = L10n.subtitlesWindowTitle(in: session.lang); subtitles.isReleasedWhenClosed = false; subtitles.isOpaque = false
+        subtitles.backgroundColor = .clear; subtitles.level = .floating; subtitles.hidesOnDeactivate = false;
+        subtitles.becomesKeyOnlyIfNeeded = true
+        subtitles.collectionBehavior = panel.collectionBehavior; subtitles.isExcludedFromWindowsMenu = true
+        subtitles.host(SubtitleOverlay(s: session))
+        subtitles.minSize = NSSize(width: 330, height: 90); subtitles.center();
+        subtitles.setFrameAutosaveName("MeetingMeSubtitles")
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+            watchers.append(
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+                    [weak self] notification in
+                    MainActor.assumeIsolated {
+                        guard let self, self.panelMenu != nil, notification.object as? NSWindow === self.current
+                        else { return }
+                        self.positionPanelMenu()
+                    }
+                })
+        }
+        watchers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.endHold(); self?.closePanelMenu()
+                }
+            })
+        makeMenu(); registerShortcuts(); privacy(); showMain()
+        for name in [
+            NSApplication.didBecomeActiveNotification, NSApplication.didChangeScreenParametersNotification,
+            NSWindow.didBecomeKeyNotification, NSWindow.didDeminiaturizeNotification,
+            NSWindow.didChangeScreenNotification,
+        ] {
+            watchers.append(
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    Task { @MainActor in self?.protect() }
+                })
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            watchers.append(
+                NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
+                    [weak self] _ in
+                    Task { @MainActor in self?.protect() }
+                })
+        }
+        protection = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in if self?.session.settings.stealth == true { self?.protect() } }
+        }
+        if let protection { RunLoop.main.add(protection, forMode: .common) }
+        #if DEBUG
+            if let dir = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"] {
+                Task { await renderPreview(dir) }
+            }
+        #endif
+    }
+    func updateIcon() {
+        let icon = session.settings.stealth ? session.settings.stealthIcon : session.settings.normalIcon
+        switch icon {
+        case .activity:
+            NSApp.applicationIconImage = NSWorkspace.shared.icon(
+                forFile: "/System/Applications/Utilities/Activity Monitor.app")
+        case .finder:
+            NSApp.applicationIconImage = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
+        case .launch, .meeting:
+            if let url = Bundle.main.url(forResource: icon == .launch ? "Launch" : "AppIcon", withExtension: "icns")
+            {
+                NSApp.applicationIconImage = NSImage(contentsOf: url)
+            }
+        }
+    }
+    func privacy() {
+        let on = session.settings.stealth
+        status.isVisible = !on
+        updateIcon()
+        main.collectionBehavior = on ? [.transient, .ignoresCycle] : []
+        main.isExcludedFromWindowsMenu = on
+        protect()
+    }
+    private func protect() {
+        let stealth = session.settings.stealth
+        if status != nil && status.isVisible == stealth { status.isVisible = !stealth }
+        // Reapply even if AppKit still reports .none. Activation, display and
+        // Space transitions can invalidate the compositor's previous setting.
+        for window in NSApp.windows {
+            if stealth || window === panelMenu || selection.contains(where: { $0 === window }) {
+                window.sharingType = .none
+            } else if window === main || window === panel || window === subtitles {
+                window.sharingType = .readOnly
+            }
+        }
+        for window in [panel, subtitles].compactMap({ $0 }) {
+            window.ignoresMouseEvents = session.passThrough
+        }
+    }
+    private func invalidateReveal() {
+        temporary?.cancel(); temporary = nil; displayEpoch = UUID()
+    }
+    @objc func showMain() {
+        closePanelMenu()
+        invalidateReveal(); hidden = false
+        if !session.recording { panel.orderOut(nil); subtitles.orderOut(nil) }
+        protect(); main.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); protect()
+    }
+    func finishedMeeting() {
+        closePanelMenu()
+        let stayHidden = hidden
+        invalidateReveal(); panel.orderOut(nil); subtitles.orderOut(nil)
+        if !stayHidden { showMain() }
+    }
+    @objc func showOverlay() {
+        closePanelMenu()
+        guard session.recording else { showMain(); return }
+        invalidateReveal(); hidden = false
+        main.orderOut(nil); panel.orderOut(nil); subtitles.orderOut(nil)
+        sizePanels(); protect(); current.orderFrontRegardless(); protect()
+    }
+    func switchOverlay() {
+        closePanelMenu()
+        panel.orderOut(nil); subtitles.orderOut(nil)
+        guard !hidden, temporary == nil, selection.isEmpty else { return }
+        showOverlay()
+    }
+    @objc func toggleHidden() {
+        closePanelMenu()
+        let wasTemporary = temporary != nil
+        invalidateReveal()
+        if wasTemporary { hidden = true; main.orderOut(nil); return }
+        if hidden || (!current.isVisible && !main.isVisible) {
+            if session.recording { showOverlay() } else { showMain() }
+        } else {
+            hidden = true; cancelSelection()
+            panel.orderOut(nil); subtitles.orderOut(nil); main.orderOut(nil)
+            for window in NSApp.windows where window.isVisible && window.canBecomeKey { window.orderOut(nil) }
+        }
+    }
+    @objc func hideBriefly() {
+        guard session.recording, !hidden, selection.isEmpty, current.isVisible || temporary != nil else { return }
+        closePanelMenu(); invalidateReveal()
+        let token = displayEpoch, seconds = session.settings.hideSeconds
+        current.orderOut(nil)
+        temporary = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.displayEpoch == token, self.session.recording, !self.hidden
+            else { return }
+            self.temporary = nil
+            self.protect(); self.current.orderFrontRegardless(); self.protect()
+        }
+    }
+    @objc func restorePrivacy() {
+        closePanelMenu()
+        // Remap only windows that are already visible. Never reveal a hidden panel.
+        let visible = [main, panel, subtitles].compactMap { $0 }.filter { $0.isVisible }
+        visible.forEach { $0.orderOut(nil) }
+        privacy()
+        visible.forEach { $0.orderFrontRegardless() }
+        protect()
+        session.flash(tr(
+            "已重新应用窗口保护。请在共享接收端核对。",
+            en: "Window protection reapplied. Please verify from the receiving side.",
+            fr: "Protection de fenêtre réappliquée. Vérifie côté destinataire.",
+            es: "Protección de ventana reaplicada. Verifica desde el lado receptor.",
+            in: session.lang))
+    }
+    func sizePanels() {
+        guard let panel, let subtitles else { return }
+        let h = CaptionMetrics.height(session.settings) + (session.offerMicSwitch ? 37 : 0)
+        func resize(_ w: NSWindow, _ height: CGFloat, _ minWidth: CGFloat, _ fixed: Bool) {
+            let top = w.frame.maxY
+            w.minSize = NSSize(width: minWidth, height: 1)
+            w.maxSize = NSSize(width: 10000, height: 10000)
+            var frame = w.frame
+            frame.size.width = max(minWidth, frame.width)
+            frame.size.height = height
+            frame.origin.y = top - height
+            w.setFrame(frame, display: true)
+            w.minSize = NSSize(width: minWidth, height: fixed ? height : min(height, h + 232))
+            if fixed { w.maxSize = NSSize(width: 10000, height: height) }
+        }
+        let collapse = session.collapsed
+        if !wasCollapsed { expandedHeight = panel.frame.height }
+        let width = CGFloat(min(1000, max(620, session.settings.minimumPanelWidth)))
+        resize(panel, collapse ? h + 148 : max(expandedHeight, h + 265), width, collapse)
+        wasCollapsed = collapse
+        resize(subtitles, h + 54, 330, true)
+    }
+    func closePanelMenu() {
+        menuMonitors.forEach { NSEvent.removeMonitor($0) }; menuMonitors.removeAll()
+        guard let menu = panelMenu else { return }
+        panelMenu = nil
+        menu.parent?.removeChildWindow(menu)
+        menu.orderOut(nil)
+    }
+    private func positionPanelMenu() {
+        guard let menu = panelMenu, let bounds = current.screen?.visibleFrame else { return }
+        let frame = current.frame, size = menu.frame.size
+        let right = frame.maxX + 6, left = frame.minX - size.width - 6
+        let x =
+            right + size.width <= bounds.maxX ? right : (left >= bounds.minX ? left : frame.maxX - size.width - 8)
+        let top = frame.maxY - (x < frame.maxX && x >= frame.minX ? 42 : 0)
+        menu.setFrameOrigin(
+            NSPoint(
+                x: max(bounds.minX, min(x, bounds.maxX - size.width)),
+                y: max(bounds.minY, min(top, bounds.maxY) - size.height)))
+    }
+    func togglePanelMenu() {
+        if panelMenu != nil { closePanelMenu(); return }
+        guard session.recording, current.isVisible, !session.passThrough else { return }
+        let body = NSHostingView(rootView: PanelMenu(s: session))
+        let menu = FloatingPanel(
+            contentRect: NSRect(origin: .zero, size: body.fittingSize),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Set protection before attaching the child, which can itself order it on screen.
+        menu.sharingType = .none
+        menu.isReleasedWhenClosed = false; menu.isExcludedFromWindowsMenu = true
+        menu.collectionBehavior = current.collectionBehavior; menu.level = current.level
+        menu.hidesOnDeactivate = false; menu.backgroundColor = .clear; menu.isOpaque = false
+        menu.hasShadow = true; menu.contentView = body
+        panelMenu = menu
+        positionPanelMenu()
+        current.addChildWindow(menu, ordered: .above)
+        menu.makeKeyAndOrderFront(nil); protect()
+        if let local = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseUp, .rightMouseDown, .keyDown],
+            handler: {
+                [weak self, weak menu] event in
+                guard let self, let menu, self.panelMenu === menu else { return event }
+                if event.type == .keyDown {
+                    if event.keyCode == kVK_Escape { self.closePanelMenu(); return nil }
+                } else if event.window !== menu {
+                    // Let a second click on the settings button toggle the existing menu.
+                    DispatchQueue.main.async { [weak self, weak menu] in
+                        if self?.panelMenu === menu { self?.closePanelMenu() }
+                    }
+                }
+                return event
+            })
+        {
+            menuMonitors.append(local)
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.closePanelMenu() })
+        {
+            menuMonitors.append(global)
+        }
+    }
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let l = session.lang
+        let menu = NSMenu(); menu.autoenablesItems = false
+        for (title, action, enabled) in [
+            (tr("打开主窗口", en: "Open Main Window", fr: "Ouvrir la fenêtre principale", es: "Abrir ventana principal", in: l), #selector(showMain), true),
+            (tr("打开会议小窗", en: "Open Meeting Panel", fr: "Ouvrir la fenêtre flottante", es: "Abrir panel de reunión", in: l), #selector(showOverlay), session.recording),
+            (
+                tr("退出鼠标直通", en: "Exit Click-Through", fr: "Quitter le clic traversant", es: "Salir de paso de clic", in: l), #selector(exitPassThrough),
+                session.recording && (session.passThrough || holdOriginal != nil)
+            ),
+        ] {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self; item.isEnabled = enabled
+        }
+        return menu
+    }
+    @objc func exitPassThrough() { setPassThrough(false) }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if session.recording { showOverlay() } else { showMain() }; return true
+    }
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === main { keys.cancel(session) }
+    }
+    func windowWillClose(_ notification: Notification) {
+        if session.preview { Task { await session.stop() } }
+        if session.recording && !hidden { showOverlay() }
+    }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if session.changing || session.importing || session.managingModel != nil {
+            session.warn(tr(
+                "请等待保存完成或取消导入后再退出。",
+                en: "Please wait for saving to finish or cancel the import before quitting.",
+                fr: "Attends la fin de l'enregistrement ou annule l'import avant de quitter.",
+                es: "Espera a que termine el guardado o cancela la importación antes de salir.",
+                in: session.lang))
+            return .terminateCancel
+        }
+        guard session.active else { return .terminateNow }
+        Task {
+            await session.stop(); sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+    private func makeMenu() {
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        status.isVisible = !session.settings.stealth
+        status.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Meeting Me")
+        rebuildMenus()
+    }
+    func updateLanguage() {
+        subtitles?.title = L10n.subtitlesWindowTitle(in: session.lang)
+        rebuildMenus()
+        protect()
+    }
+    private func rebuildMenus() {
+        let l = session.lang
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        let root = menu.addItem(withTitle: "Meeting Me", action: nil, keyEquivalent: ""); root.submenu = appMenu
+        appMenu.addItem(withTitle: tr("关于 Meeting Me", en: "About Meeting Me", fr: "À propos de Meeting Me", es: "Acerca de Meeting Me", in: l), action: #selector(about), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
+        appMenu.addItem(
+            withTitle: tr("退出 Meeting Me", en: "Quit Meeting Me", fr: "Quitter Meeting Me", es: "Salir de Meeting Me", in: l), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let editTitle = tr("编辑", en: "Edit", fr: "Édition", es: "Edición", in: l)
+        let edit = NSMenu(title: editTitle)
+        menu.addItem(withTitle: editTitle, action: nil, keyEquivalent: "").submenu = edit
+        for (name, selector, key) in [
+            (tr("撤销", en: "Undo", fr: "Annuler", es: "Deshacer", in: l), "undo:", "z"),
+            (tr("重做", en: "Redo", fr: "Rétablir", es: "Rehacer", in: l), "redo:", "Z"),
+            (tr("剪切", en: "Cut", fr: "Couper", es: "Cortar", in: l), "cut:", "x"),
+            (tr("复制", en: "Copy", fr: "Copier", es: "Copiar", in: l), "copy:", "c"),
+            (tr("粘贴", en: "Paste", fr: "Coller", es: "Pegar", in: l), "paste:", "v"),
+            (tr("全选", en: "Select All", fr: "Tout sélectionner", es: "Seleccionar todo", in: l), "selectAll:", "a"),
+        ] {
+            edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
+        }
+        let meetingTitle = tr("会议", en: "Meeting", fr: "Réunion", es: "Reunión", in: l)
+        let windowMenu = NSMenu(title: meetingTitle)
+        menu.addItem(withTitle: meetingTitle, action: nil, keyEquivalent: "").submenu = windowMenu
+        for (title, action) in [
+            (tr("打开主界面", en: "Open Main Window", fr: "Ouvrir la fenêtre principale", es: "Abrir ventana principal", in: l), #selector(showMain)),
+            (tr("回到会议小窗", en: "Return to Meeting Panel", fr: "Revenir à la fenêtre flottante", es: "Volver al panel de reunión", in: l), #selector(showOverlay)),
+            (tr("切换鼠标直通", en: "Toggle Click-Through", fr: "Basculer le clic traversant", es: "Alternar paso de clic", in: l), #selector(togglePass)),
+            (tr("重新应用窗口保护", en: "Reapply Window Protection", fr: "Réappliquer la protection de fenêtre", es: "Reaplicar protección de ventana", in: l), #selector(restorePrivacy)),
+        ] {
+            windowMenu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        NSApp.mainMenu = menu
+        let quick = NSMenu()
+        for (title, action) in [
+            (tr("打开主界面", en: "Open Main Window", fr: "Ouvrir la fenêtre principale", es: "Abrir ventana principal", in: l), #selector(showMain)),
+            (tr("回到会议小窗", en: "Return to Meeting Panel", fr: "Revenir à la fenêtre flottante", es: "Volver al panel de reunión", in: l), #selector(showOverlay)),
+            (tr("隐藏或恢复窗口", en: "Hide or Show Window", fr: "Masquer ou afficher la fenêtre", es: "Ocultar o mostrar ventana", in: l), #selector(toggleHidden)),
+        ] {
+            quick.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        quick.addItem(withTitle: tr("限时隐藏小窗", en: "Hide Panel Briefly", fr: "Masquer brièvement", es: "Ocultar brevemente", in: l), action: #selector(hideBriefly), keyEquivalent: "").target = self
+        quick.addItem(withTitle: tr("重新应用窗口保护", en: "Reapply Window Protection", fr: "Réappliquer la protection de fenêtre", es: "Reaplicar protección de ventana", in: l), action: #selector(restorePrivacy), keyEquivalent: "").target = self
+        quick.addItem(withTitle: tr("关于 Meeting Me", en: "About Meeting Me", fr: "À propos de Meeting Me", es: "Acerca de Meeting Me", in: l), action: #selector(about), keyEquivalent: "").target = self
+        passItem = quick.addItem(withTitle: tr("鼠标直通", en: "Click-Through", fr: "Clic traversant", es: "Paso de clic", in: l), action: #selector(togglePass), keyEquivalent: "")
+        passItem?.target = self
+        quick.addItem(.separator())
+        quick.addItem(withTitle: tr("退出 Meeting Me", en: "Quit Meeting Me", fr: "Quitter Meeting Me", es: "Salir de Meeting Me", in: l), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        status?.menu = quick
+        updatePassItem()
+    }
+    @objc func about() {
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: "Meeting Me",
+            .credits: NSAttributedString(string: "Zonghang FU\nMade with love in paris"),
+        ])
+        protect()
+    }
+    func registerShortcuts() {
+        endHold()
+        keys.reset(session, checkAll: session.page == .settings)
+        updatePassItem()
+    }
+    func shortcut(_ id: Int, down: Bool = true) {
+        if !down { if id == 5 { endHold() }; return }
+        if id == 1 { toggleHidden(); return }
+        guard session.recording, !session.changing else { return }
+        if id == 2 { togglePass(); return }
+        if id == 5 { beginHold(); return }
+        if id == 4 { hideBriefly(); return }
+        guard !session.settings.subtitles else { return }
+        if id == 3 { selectRegion(); return }
+        if Shortcut.actions.indices.contains(id - 10), selection.isEmpty {
+            if session.busy {
+                session.flash(tr("上一条请求仍在进行", en: "Previous request is still running", fr: "La requête précédente est encore en cours", es: "La solicitud anterior sigue en curso", in: session.lang))
+                return
+            }
+            session.ask(Shortcut.actions[id - 10])
+        }
+    }
+    @objc func togglePass() { setPassThrough(!session.passThrough) }
+    private func beginHold() {
+        guard holdOriginal == nil else { return }
+        holdOriginal = session.passThrough
+        applyPassThrough(!session.passThrough)
+        let binding = Shortcut.binding(5, session.settings)
+        // Cover release of the modifier first and missing key-up after sleep or a Space change.
+        let timer = Timer(timeInterval: 0.06, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { if !binding.isHeld { self?.endHold() } }
+        }
+        holdTimer = timer; RunLoop.main.add(timer, forMode: .common)
+    }
+    func endHold() {
+        holdTimer?.invalidate(); holdTimer = nil
+        guard let original = holdOriginal else { return }
+        holdOriginal = nil; applyPassThrough(original)
+    }
+    func setPassThrough(_ enabled: Bool) {
+        endHold()
+        applyPassThrough(enabled)
+    }
+    private func applyPassThrough(_ enabled: Bool) {
+        if enabled { closePanelMenu() }
+        session.passThrough = enabled && session.recording
+        panel.ignoresMouseEvents = session.passThrough; subtitles.ignoresMouseEvents = session.passThrough
+        if session.passThrough { current.resignKey() }
+        updatePassItem()
+        protect()
+    }
+    private func updatePassItem() {
+        let l = session.lang
+        passItem?.state = session.passThrough ? .on : .off
+        let key = Shortcut.binding(2, session.settings)
+        let title = session.passThrough
+            ? tr("关闭鼠标直通", en: "Disable Click-Through", fr: "Désactiver le clic traversant", es: "Desactivar paso de clic", in: l)
+            : tr("鼠标直通", en: "Click-Through", fr: "Clic traversant", es: "Paso de clic", in: l)
+        passItem?.title = title + (key.enabled ? "    " + key.label(in: l) : "")
+    }
+    func cancelSelection() {
+        guard !selection.isEmpty else { return }
+        selection.forEach { $0.orderOut(nil) }; selection.removeAll()
+        if session.recording && !hidden { protect(); current.orderFrontRegardless() }
+        protect()
+    }
+    func selectRegion() {
+        guard session.recording, !session.busy, selection.isEmpty, !hidden, temporary == nil else { return }
+        closePanelMenu(); panel.orderOut(nil)
+        for screen in NSScreen.screens {
+            let w = FloatingPanel(
+                contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+                defer: false)
+            w.setFrame(screen.frame, display: false)
+            w.backgroundColor = .clear; w.isOpaque = false; w.hasShadow = false; w.hidesOnDeactivate = false
+            w.sharingType = .none; w.level = .screenSaver;
+            w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+            let view = RegionView(frame: CGRect(origin: .zero, size: screen.frame.size))
+            view.done = { [weak self] rect in
+                guard let self, !self.selection.isEmpty else { return }
+                self.cancelSelection()
+                guard let rect else { return }
+                self.session.ask(
+                    .region,
+                    selection: RegionCapture(display: screen.displayID, rect: rect, size: screen.frame.size))
+            }
+            w.contentView = view; selection.append(w); w.makeKeyAndOrderFront(nil); w.makeFirstResponder(view)
+        }
+    }
+    #if DEBUG
+        private func renderPreview(_ dir: String) async {
+            func save(_ view: NSView, _ name: String) {
+                view.layoutSubtreeIfNeeded(); view.displayIfNeeded()
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(
+                    to: URL(fileURLWithPath: dir + "/" + name + ".png"))
+            }
+            try? await Task.sleep(for: .milliseconds(550)); save(main.contentView!, "main")
+            session.page = .settings
+            try? await Task.sleep(for: .milliseconds(450)); save(main.contentView!, "settings")
+            let dashboard = main.contentView
+            let originalSettings = session.settings
+            session.settings.asr = .groq; session.settings.backupASR = .apple
+            main.contentView = NSHostingView(rootView: SpeechSettings(s: session).padding(.top, 42))
+            try? await Task.sleep(for: .milliseconds(650)); save(main.contentView!, "speech")
+            main.contentView = NSHostingView(rootView: ShortcutEditor(s: session, keys: keys).padding(.top, 42))
+            try? await Task.sleep(for: .milliseconds(350)); save(main.contentView!, "shortcuts")
+            keys.record(5, session)
+            if let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 0,
+                windowNumber: main.windowNumber, context: nil, characters: "~", charactersIgnoringModifiers: "~",
+                isARepeat: false, keyCode: UInt16(kVK_ANSI_Grave))
+            {
+                NSApp.sendEvent(event)
+            }
+            print(
+                "customBinding=\(keys.editing == nil && Shortcut.binding(5,session.settings).key == kVK_ANSI_Grave)"
+            )
+            keys.cancel(session)
+            var occupied: EventHotKeyRef?
+            let test = Shortcut.binding(5, Settings())
+            if RegisterEventHotKey(
+                UInt32(test.key), UInt32(test.modifiers), EventHotKeyID(signature: 0x54455354, id: 1),
+                GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &occupied) == noErr, let occupied
+            {
+                session.settings.bindings["5"] = test
+                keys.reset(session, checkAll: true)
+                let found = keys.issues[5] != nil
+                UnregisterEventHotKey(occupied)
+                keys.reset(session, checkAll: true)
+                print("conflictDetectedAndCleared=\(found && keys.issues[5] == nil)")
+            }
+            main.contentView = dashboard
+            session.settings = originalSettings
+            session.meeting = Meeting(title: "预览"); session.recording = true
+            session.lines = [
+                Line(time: 15, speaker: "对方 · 系统", text: "How would you find the first repeated value in a list?")
+            ]
+            session.translations = [Line(time: 16, speaker: "译文", text: "怎样找出列表里第一个重复出现的值？")]
+            session.replies = [
+                Reply(
+                    question: "我应该回答什么",
+                    answer:
+                        "我会用集合记录见过的值。遍历时，第一次遇到已经存在的值就返回它。\n\n```python\ndef first_repeat(values):\n    seen = set()\n    for value in values:\n        if value in seen:\n            return value\n        seen.add(value)\n    return None\n```",
+                    model: "预览")
+            ]
+            showOverlay()
+            try? await Task.sleep(for: .milliseconds(550)); save(panel.contentView!, "panel")
+            func scrolls(_ v: NSView) -> [CaptionHistory.Scroll] {
+                if let view = v as? CaptionHistory.Scroll { return [view] }
+                return v.subviews.flatMap { scrolls($0) }
+            }
+            let original = session.lines, translated = session.translations
+            let many = (0..<120).map { Line(time: Double($0), speaker: "测试", text: "测试字幕 \($0)") }
+            session.lines = many; session.translations = many
+            try? await Task.sleep(for: .milliseconds(250))
+            let areas = scrolls(panel.contentView!)
+            if areas.count == 2 {
+                let reading = areas[0], live = areas[1]
+                reading.contentView.scroll(to: CGPoint(x: 0, y: 70))
+                reading.reflectScrolledClipView(reading.contentView)
+                let before = reading.contentView.bounds.minY, bottom = live.contentView.bounds.minY
+                session.lines.append(Line(time: 122, speaker: "测试", text: "追加"))
+                session.translations.append(Line(time: 122, speaker: "测试", text: "追加"))
+                try? await Task.sleep(for: .milliseconds(260))
+                print(
+                    "scrollPinned=\(before > 0 && reading.contentView.bounds.minY == before) scrollLive=\(live.contentView.bounds.minY > bottom && abs(live.text.frame.height - live.contentView.bounds.maxY) < 2)"
+                )
+            } else {
+                print("missingScrollAreas", areas.count)
+            }
+            session.lines = original; session.translations = translated
+            session.settings.light = true
+            session.settings.stealth = true
+            if let iconURL = Bundle.main.url(forResource: "Launch", withExtension: "icns"),
+                let icon = NSImage(contentsOf: iconURL)
+            {
+                func pixels(_ icon: NSImage) -> Data? {
+                    let view = NSImageView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
+                    view.imageScaling = .scaleProportionallyUpOrDown
+                    view.image = icon
+                    guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+                    view.cacheDisplay(in: view.bounds, to: bitmap)
+                    return bitmap.representation(using: .png, properties: [:])
+                }
+                let actual = pixels(NSApp.applicationIconImage)
+                let expected = pixels(icon)
+                try? actual?.write(to: URL(fileURLWithPath: dir + "/dock.png"))
+                try? expected?.write(to: URL(fileURLWithPath: dir + "/expected.png"))
+                if let actual, let expected, let a = NSBitmapImageRep(data: actual),
+                    let b = NSBitmapImageRep(data: expected),
+                    a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh
+                {
+                    // AppKit can re-encode the icon and change its color profile.
+                    // Compare the rendered, premultiplied colors instead of PNG bytes.
+                    var difference = 0.0, samples = 0
+                    func channels(_ color: NSColor) -> [CGFloat] {
+                        let alpha = color.alphaComponent
+                        return [
+                            color.redComponent * alpha, color.greenComponent * alpha, color.blueComponent * alpha,
+                            alpha,
+                        ]
+                    }
+                    for x in stride(from: 0, to: a.pixelsWide, by: 4) {
+                        for y in stride(from: 0, to: a.pixelsHigh, by: 4) {
+                            guard let left = a.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                                let right = b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                            else { continue }
+                            for (l, r) in zip(channels(left), channels(right)) {
+                                difference += abs(l - r)
+                                samples += 1
+                            }
+                        }
+                    }
+                    print("launchIcon=\(samples > 0 && difference / Double(samples) < 0.02)")
+                }
+            }
+            setPassThrough(true)
+            try? await Task.sleep(for: .milliseconds(550)); save(panel.contentView!, "light")
+            let protected =
+                panel.sharingType == .none && main.sharingType == .none && NSApp.activationPolicy() == .regular
+                && !status.isVisible
+            func probe(_ mode: String, _ target: NSWindow? = nil) async {
+                // Probe only this synthetic test window. Never capture a display or another app.
+                if ProcessInfo.processInfo.environment["MEETING_CHECK_OWN_WINDOW"] == "1",
+                    CGPreflightScreenCaptureAccess()
+                {
+                    do {
+                        let content = try await SCShareableContent.excludingDesktopWindows(
+                            true, onScreenWindowsOnly: true)
+                        if let w = content.windows.first(where: {
+                            $0.windowID == (target ?? panel).windowNumber
+                                && $0.owningApplication?.processID == getpid()
+                        }) {
+                            let filter = SCContentFilter(desktopIndependentWindow: w)
+                            let config = SCStreamConfiguration()
+                            config.width = 240; config.height = 160; config.showsCursor = false
+                            let image = try await SCScreenshotManager.captureImage(
+                                contentFilter: filter, configuration: config)
+                            var pixels = [UInt8](repeating: 0, count: 240 * 160 * 4)
+                            let drawn = pixels.withUnsafeMutableBytes { memory -> Bool in
+                                guard
+                                    let context = CGContext(
+                                        data: memory.baseAddress, width: 240, height: 160, bitsPerComponent: 8,
+                                        bytesPerRow: 960, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                                else { return false }
+                                context.draw(image, in: CGRect(x: 0, y: 0, width: 240, height: 160))
+                                return true
+                            }
+                            guard drawn else { return }
+                            var light = 0, dark = 0, visible = 0
+                            for i in stride(from: 0, to: pixels.count, by: 4) where pixels[i + 3] > 0 {
+                                visible += 1
+                                if Double(pixels[i]) > Double(pixels[i + 3]) * 0.8 { light += 1 }
+                                if Double(pixels[i]) < Double(pixels[i + 3]) * 0.2 { dark += 1 }
+                            }
+                            print("ownWindowCapture", mode, "visible", visible, "light", light, "dark", dark)
+                        } else {
+                            print("ownWindowNotListed")
+                        }
+                    } catch { print("ownWindowCapture unavailable", error) }
+                }
+            }
+            await probe("stealth")
+            // Exercise Carbon's real handler without injecting input into other apps.
+            keys.reset(session)
+            print("holdRegistration=\(keys.issues[5] ?? "ok")")
+            keys.simulate(5, down: true); keys.simulate(5, down: true)
+            let interactive = !panel.ignoresMouseEvents && panel.sharingType == .none
+            keys.simulate(5, down: false)
+            let held = interactive && panel.ignoresMouseEvents
+            let dock = applicationDockMenu(NSApp)
+            exitPassThrough()
+            keys.simulate(5, down: true)
+            let inverse = panel.ignoresMouseEvents
+            keys.simulate(5, down: false)
+            print(
+                "hold=\(held && inverse && !panel.ignoresMouseEvents) dockMenu=\(dock?.items.count == 3 && dock?.items.last?.isEnabled == true)"
+            )
+            keys.simulate(5, down: true)
+            try? await Task.sleep(for: .milliseconds(160))
+            print("lostReleaseRecovered=\(!panel.ignoresMouseEvents)")
+            session.silent = [.mic, .system]
+            panel.setContentSize(NSSize(width: max(620, panel.minSize.width), height: panel.frame.height))
+            try? await Task.sleep(for: .milliseconds(180)); save(panel.contentView!, "narrow")
+            let before = panel.frame
+            togglePanelMenu()
+            try? await Task.sleep(for: .milliseconds(250))
+            if let menu = panelMenu {
+                print(
+                    "protectedMenu=\(menu.sharingType == .none && menu.isVisible && before == panel.frame && panel.isVisible) minimum=\(panel.minSize.width)"
+                )
+                save(menu.contentView!, "panel-settings")
+                await probe("settings", menu)
+            }
+            session.silent = []
+            setPassThrough(true)
+            print("menuDismissed=\(panelMenu == nil)")
+            let passed = panel.ignoresMouseEvents
+            toggleHidden()
+            let hiddenOK = !panel.isVisible && !main.isVisible
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+            print(
+                "dockRestored=\(panel.isVisible && panel.ignoresMouseEvents && panel.sharingType == .none && !status.isVisible)"
+            )
+            session.observeMicrophone(0, start: 0, end: 7)
+            let offered = session.offerMicSwitch && !session.directMic
+            session.keepMicrophone()
+            session.observeMicrophone(0, start: 7, end: 25)
+            let kept = !session.offerMicSwitch && !session.directMic
+            session.observeMicrophone(0.1, start: 25, end: 26)
+            session.observeMicrophone(0, start: 26, end: 34)
+            print("mutePrompt=\(offered && kept && session.offerMicSwitch)")
+            session.observeMicrophone(0.1, start: 34, end: 35)
+            setPassThrough(false)
+            let restored = panel.isVisible && !panel.ignoresMouseEvents && panel.sharingType == .none
+            session.settings.hideSeconds = 1
+            setPassThrough(true); hideBriefly()
+            let timedOut = !panel.isVisible
+            try? await Task.sleep(for: .milliseconds(1250))
+            let timedBack = panel.isVisible && panel.ignoresMouseEvents && panel.sharingType == .none
+            await probe("restored")
+            setPassThrough(false)
+            session.collapsed = true
+            try? await Task.sleep(for: .milliseconds(220)); save(panel.contentView!, "collapsed")
+            let compactHeight = panel.frame.height
+            session.collapsed = false
+            session.settings.subtitles = true
+            try? await Task.sleep(for: .milliseconds(220)); save(subtitles.contentView!, "subtitles")
+            let separate = subtitles.isVisible && !panel.isVisible && subtitles.sharingType == .none
+            print(
+                "timedHidden=\(timedOut) timedRestored=\(timedBack) collapsedHeight=\(compactHeight) expandedHeight=\(panel.frame.height) subtitleWindow=\(separate)"
+            )
+            session.settings.subtitles = false
+            session.settings.stealth = false
+            let normal = panel.sharingType == .readOnly && NSApp.activationPolicy() == .regular && status.isVisible
+            session.settings.light = false
+            session.settings.hideSeconds = 1
+            hideBriefly()
+            try? await Task.sleep(for: .milliseconds(1200))
+            await probe("normal")
+            let normalRestore = panel.isVisible && !panel.ignoresMouseEvents && panel.sharingType == .readOnly
+            hideBriefly(); showMain()
+            try? await Task.sleep(for: .milliseconds(1200))
+            let cancelled = !panel.isVisible && main.isVisible
+            print("normalRestore=\(normalRestore) cancelledReveal=\(cancelled)")
+            print(
+                "privacy=\(protected) passThrough=\(passed) hidden=\(hiddenOK) restored=\(restored) normal=\(normal)"
+            )
+            session.recording = false; keys.reset(session)
+            do {
+                var retained = Meeting(title: "保留文件测试")
+                try Store.create(&retained)
+                try Store.removeMeeting(retained, trashFiles: false)
+                let hiddenRecord = try !Store.meetings().contains { $0.id == retained.id }
+                let keptFile = FileManager.default.fileExists(
+                    atPath: retained.folder.appendingPathComponent("meeting.json").path)
+                var discarded = Meeting(title: "移到废纸篓测试")
+                try Store.create(&discarded)
+                try Store.removeMeeting(discarded, trashFiles: true)
+                print(
+                    "historyRemoved=\(hiddenRecord && keptFile) folderTrashed=\(!FileManager.default.fileExists(atPath: discarded.folder.path))"
+                )
+            } catch { print("archiveTestError", error) }
+            NSApp.terminate(nil)
+        }
+    #endif
+}

@@ -1,0 +1,122 @@
+import Foundation
+
+enum AppLanguage: String, CaseIterable, Codable, Identifiable {
+    case system = "system"
+    case zh = "zh-Hans"
+    case en = "en"
+    case fr = "fr"
+    case es = "es"
+
+    var id: String { rawValue }
+
+    var resolved: AppLanguage {
+        if self != .system { return self }
+        for code in Locale.preferredLanguages {
+            let lower = code.lowercased()
+            if lower.hasPrefix("zh") { return .zh }
+            if lower.hasPrefix("fr") { return .fr }
+            if lower.hasPrefix("es") { return .es }
+            if lower.hasPrefix("en") { return .en }
+        }
+        return .en
+    }
+
+    var localeIdentifier: String {
+        switch resolved {
+        case .zh: return "zh-Hans"
+        case .en: return "en"
+        case .fr: return "fr"
+        case .es: return "es"
+        case .system: return "en"
+        }
+    }
+
+    var nativeName: String {
+        switch self {
+        case .system: return tr("跟随系统", en: "Follow System", fr: "Système", es: "Sistema", in: resolved)
+        case .zh: return "简体中文"
+        case .en: return "English"
+        case .fr: return "Français"
+        case .es: return "Español"
+        }
+    }
+
+    func pickerLabel(in lang: AppLanguage) -> String {
+        if self == .system {
+            return tr("跟随系统", en: "Follow System", fr: "Suivre le système", es: "Seguir al sistema", in: lang)
+                + " (\(Self.system.resolved.nativeName))"
+        }
+        return nativeName
+    }
+}
+
+enum L10n {
+    private static let lock = NSLock()
+    private static var stored: AppLanguage = AppLanguage.system.resolved
+
+    static var current: AppLanguage {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue.resolved } }
+    }
+
+    static func defaultTranslationPrompt(in lang: AppLanguage) -> String {
+        tr(
+            "将输入忠实翻译成 {target}，保留专有名词，只输出译文。",
+            en: "Translate the input faithfully into {target}. Preserve proper nouns and output only the translation.",
+            fr: "Traduis fidèlement le texte en {target}. Conserve les noms propres et ne renvoie que la traduction.",
+            es: "Traduce fielmente el texto a {target}. Conserva los nombres propios y devuelve únicamente la traducción.",
+            in: lang
+        )
+    }
+
+    static let allDefaultTranslationPrompts: Set<String> = Set(
+        [AppLanguage.zh, .en, .fr, .es].map { defaultTranslationPrompt(in: $0) }
+    )
+
+    static func micTranslationSpeaker(in lang: AppLanguage) -> String {
+        tr("麦克风译文", en: "Mic Translation", fr: "Traduction micro", es: "Traducción mic", in: lang)
+    }
+
+    static func systemTranslationSpeaker(in lang: AppLanguage) -> String {
+        tr("系统译文", en: "System Translation", fr: "Traduction système", es: "Traducción sistema", in: lang)
+    }
+
+    static let allMicTranslationSpeakers: Set<String> = Set(
+        [AppLanguage.zh, .en, .fr, .es].map { micTranslationSpeaker(in: $0) }
+    )
+
+    static func isMicTranslationSpeaker(_ speaker: String) -> Bool {
+        allMicTranslationSpeakers.contains(speaker)
+    }
+
+    static func isSwitchMessage(_ message: String) -> Bool {
+        let normalized = message.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        return normalized.contains("切换") || normalized.contains("switched to")
+            || normalized.contains("switching to") || normalized.contains("bascule")
+            || normalized.contains("cambiando a") || normalized.contains("cambiado a")
+    }
+
+    static func languageName(_ code: String, in lang: AppLanguage) -> String {
+        (Locale(identifier: lang.localeIdentifier).localizedString(forIdentifier: code) ?? code) + " · " + code
+    }
+
+    static func subtitlesWindowTitle(in lang: AppLanguage) -> String {
+        tr("Meeting Me · 字幕", en: "Meeting Me · Captions", fr: "Meeting Me · Sous-titres", es: "Meeting Me · Subtítulos", in: lang)
+    }
+
+    static func secretDisplayName(_ key: String, in lang: AppLanguage) -> String {
+        if let provider = Provider(rawValue: key) { return provider.title(in: lang) }
+        return key
+    }
+}
+
+@inline(__always)
+func tr(_ zh: String, en: String, fr: String, es: String, in lang: AppLanguage = L10n.current) -> String {
+    switch lang.resolved {
+    case .zh: return zh
+    case .en: return en
+    case .fr: return fr
+    case .es: return es
+    case .system: return en
+    }
+}

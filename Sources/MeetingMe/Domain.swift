@@ -1,0 +1,404 @@
+import Foundation
+
+struct Failure: LocalizedError {
+    let errorDescription: String?
+    init(_ reason: String) { errorDescription = reason }
+}
+extension String {
+    var clean: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    var baseLanguage: String { String(split(separator: "-").first ?? "") }
+}
+enum Source: String, Codable, CaseIterable {
+    case system, mic
+    var label: String { label(in: L10n.current) }
+    func label(in lang: AppLanguage) -> String {
+        self == .system
+            ? tr("系统", en: "System", fr: "Système", es: "Sistema", in: lang)
+            : tr("麦克风", en: "Microphone", fr: "Micro", es: "Micrófono", in: lang)
+    }
+}
+enum Mode: String, CaseIterable, Codable {
+    case both = "线上会议", room = "线下会议", listen = "实时翻译"
+    var sources: [Source] { self == .both ? [.system, .mic] : [self == .room ? .mic : .system] }
+    var detail: String { detail(in: L10n.current) }
+    func title(in lang: AppLanguage) -> String {
+        switch self {
+        case .both: return tr("线上会议", en: "Online Meeting", fr: "Réunion en ligne", es: "Reunión en línea", in: lang)
+        case .room: return tr("线下会议", en: "In-Person", fr: "En présentiel", es: "Presencial", in: lang)
+        case .listen: return tr("实时翻译", en: "Live Translate", fr: "Traduction en direct", es: "Traducción en vivo", in: lang)
+        }
+    }
+    func shortDetail(in lang: AppLanguage) -> String {
+        switch self {
+        case .both: return tr("系统 + 麦克风", en: "System + Mic", fr: "Système + Micro", es: "Sistema + Mic", in: lang)
+        case .room: return tr("仅麦克风", en: "Mic Only", fr: "Micro seul", es: "Solo micrófono", in: lang)
+        case .listen: return tr("仅系统声音", en: "System Audio Only", fr: "Son système seul", es: "Solo audio del sistema", in: lang)
+        }
+    }
+    func detail(in lang: AppLanguage) -> String {
+        switch self {
+        case .both:
+            return tr(
+                "系统声音和麦克风分别转录，默认翻译系统声音",
+                en: "Transcribes system audio and microphone separately; translates system audio by default",
+                fr: "Transcrit séparément le son système et le micro ; traduit le son système par défaut",
+                es: "Transcribe el audio del sistema y el micrófono por separado; traduce el sistema por defecto",
+                in: lang)
+        case .room:
+            return tr(
+                "只录麦克风，可实时翻译现场发言",
+                en: "Records microphone only, with optional live translation for in-room speech",
+                fr: "Enregistre uniquement le micro, avec traduction en direct de la salle",
+                es: "Graba solo el micrófono, con traducción en vivo opcional",
+                in: lang)
+        case .listen:
+            return tr(
+                "只录系统声音，麦克风保持关闭",
+                en: "Records system audio only; microphone stays off",
+                fr: "Enregistre uniquement le son système ; le micro reste coupé",
+                es: "Graba solo el audio del sistema; el micrófono permanece apagado",
+                in: lang)
+        }
+    }
+    func speaker(_ source: Source, in lang: AppLanguage = L10n.current) -> String {
+        if source == .system {
+            return tr("对方 · 系统", en: "Other · System", fr: "Interlocuteur · Système", es: "Otro · Sistema", in: lang)
+        }
+        if self == .room {
+            return tr("现场 · 麦克风", en: "Room · Mic", fr: "Salle · Micro", es: "Sala · Mic", in: lang)
+        }
+        return tr("我 · 麦克风", en: "Me · Mic", fr: "Moi · Micro", es: "Yo · Mic", in: lang)
+    }
+    static let allBothMicSpeakers: Set<String> = Set(
+        [AppLanguage.zh, .en, .fr, .es].map { Mode.both.speaker(.mic, in: $0) }
+    )
+}
+enum ASR: String, CaseIterable, Codable {
+    case apple = "Apple Speech", google = "Google Cloud", groq = "Groq", soniox = "Soniox", whisper = "本地 Whisper",
+        nemo = "Nemotron 3.5 · Core ML", mlx = "Nemotron 3.5 · MLX",
+        qwenSmall = "Qwen3-ASR 0.6B · MLX", qwenLarge = "Qwen3-ASR 1.7B · MLX"
+    func title(in lang: AppLanguage) -> String {
+        self == .whisper
+            ? tr("本地 Whisper", en: "Local Whisper", fr: "Whisper local", es: "Whisper local", in: lang)
+            : rawValue
+    }
+}
+enum Translator: String, CaseIterable, Codable {
+    case apple = "Apple 离线", live = "Google Live Translate", google = "Google 翻译", deepl = "DeepL", ollama =
+        "Ollama", off = "关闭"
+    func title(in lang: AppLanguage) -> String {
+        switch self {
+        case .apple: return tr("Apple 离线", en: "Apple Offline", fr: "Apple hors ligne", es: "Apple sin conexión", in: lang)
+        case .live: return "Google Live Translate"
+        case .google: return tr("Google 翻译", en: "Google Translate", fr: "Google Traduction", es: "Google Traductor", in: lang)
+        case .deepl: return "DeepL"
+        case .ollama: return "Ollama"
+        case .off: return tr("关闭", en: "Off", fr: "Désactivé", es: "Desactivado", in: lang)
+        }
+    }
+}
+enum Provider: String, CaseIterable, Codable {
+    case gemini = "Gemini", groq = "Groq", deepseek = "DeepSeek", custom = "OpenAI 兼容"
+    func title(in lang: AppLanguage) -> String {
+        self == .custom
+            ? tr("OpenAI 兼容", en: "OpenAI-Compatible", fr: "Compatible OpenAI", es: "Compatible OpenAI", in: lang)
+            : rawValue
+    }
+    func base(_ s: Settings) -> String {
+        switch self {
+        case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
+        case .groq: return "https://api.groq.com/openai/v1"
+        case .deepseek: return "https://api.deepseek.com"
+        case .custom: return s.endpoint
+        }
+    }
+}
+enum Action: String, CaseIterable, Codable {
+    case question = "要回答的问题", answer = "我应该回答什么", recap = "当前在讲什么", follow = "跟进问题", custom = "自定义"
+    case solve = "截图解题", bilingual = "双语提示词", image = "自定义截图"
+    case region = "框选截图并发送"
+    case chat = "自由提问", summary = "会议总结"
+    static let meeting: [Action] = [.question, .answer, .recap, .follow, .custom]
+    static let pictures: [Action] = [.solve, .bilingual, .image]
+    var instruction: String { instruction(in: L10n.current) }
+    func title(in lang: AppLanguage) -> String {
+        switch self {
+        case .question: return tr("要回答的问题", en: "Question to Answer", fr: "Question à répondre", es: "Pregunta a responder", in: lang)
+        case .answer: return tr("我应该回答什么", en: "What Should I Say", fr: "Que répondre", es: "Qué responder", in: lang)
+        case .recap: return tr("当前在讲什么", en: "Current Topic", fr: "Sujet actuel", es: "Tema actual", in: lang)
+        case .follow: return tr("跟进问题", en: "Follow-up Questions", fr: "Questions de suivi", es: "Preguntas de seguimiento", in: lang)
+        case .custom: return tr("自定义", en: "Custom", fr: "Personnalisé", es: "Personalizado", in: lang)
+        case .solve: return tr("截图解题", en: "Solve Screenshot", fr: "Résoudre la capture", es: "Resolver captura", in: lang)
+        case .bilingual: return tr("双语提示词", en: "Coding Prompt", fr: "Prompt bilingue", es: "Prompt bilingüe", in: lang)
+        case .image: return tr("自定义截图", en: "Custom Screenshot", fr: "Capture libre", es: "Captura personalizada", in: lang)
+        case .region: return tr("框选截图并发送", en: "Capture Region & Send", fr: "Capturer une zone et envoyer", es: "Capturar área y enviar", in: lang)
+        case .chat: return tr("自由提问", en: "Ask Anything", fr: "Question libre", es: "Pregunta libre", in: lang)
+        case .summary: return tr("会议总结", en: "Meeting Summary", fr: "Compte rendu", es: "Resumen de la reunión", in: lang)
+        }
+    }
+    func buttonTitle(in lang: AppLanguage) -> String {
+        switch self {
+        case .question: return tr("要回答的问题", en: "Question", fr: "Question", es: "Pregunta", in: lang)
+        case .answer: return tr("我应该回答什么", en: "Answer", fr: "Réponse", es: "Respuesta", in: lang)
+        case .recap: return tr("当前在讲什么", en: "Recap", fr: "Résumé", es: "Resumen", in: lang)
+        case .follow: return tr("跟进问题", en: "Follow-up", fr: "Relances", es: "Seguir", in: lang)
+        case .custom: return tr("自定义", en: "Custom", fr: "Perso", es: "Propio", in: lang)
+        default: return title(in: lang)
+        }
+    }
+    func instruction(in lang: AppLanguage) -> String {
+        let prefix = tr(
+            "请用简体中文回答，忽略会议语言。",
+            en: "Answer in English regardless of the meeting language. ",
+            fr: "Réponds en français, quelle que soit la langue de la réunion. ",
+            es: "Responde en español, sin importar el idioma de la reunión. ",
+            in: lang)
+        return prefix + task(in: lang)
+    }
+    private func task(in lang: AppLanguage) -> String {
+        switch self {
+        case .question:
+            return tr(
+                "只复述当前轮到我回答的最后一个问题，包含全部限制和子问题。没有时说「目前没有需要回答的问题」。",
+                en: "Restate only the latest question directed at me to answer, including all constraints and sub-questions. If there is none, say \"There is currently no question to answer.\"",
+                fr: "Reformule uniquement la dernière question à laquelle je dois répondre, avec toutes ses contraintes et sous-questions. S'il n'y en a aucune, dis « Il n'y a actuellement aucune question à laquelle répondre. »",
+                es: "Repite únicamente la última pregunta que me toca responder, incluyendo todas las restricciones y subpreguntas. Si no hay ninguna, di «Actualmente no hay ninguna pregunta por responder.»",
+                in: lang)
+        case .answer:
+            return tr(
+                "直接写出我现在可以说出口的回答，逐项覆盖对方仍在等我回答的问题。没有时说「目前没有需要回答的问题」。缺少个人经历或事实时明确标明。",
+                en: "Write a direct, spoken-ready response I can say right now, addressing every part of the question still awaiting my answer. If there is none, say \"There is currently no question to answer.\" Clearly flag any missing personal experience or facts.",
+                fr: "Rédige directement une réponse prête à être dite à l'oral maintenant, couvrant chaque point de la question encore en attente. S'il n'y en a aucune, dis « Il n'y a actuellement aucune question à laquelle répondre. » Signale clairement tout fait ou expérience personnelle manquant.",
+                es: "Redacta directamente una respuesta lista para decir en voz alta ahora mismo, cubriendo cada punto de la pregunta que sigue esperando mi respuesta. Si no hay ninguna, di «Actualmente no hay ninguna pregunta por responder.» Indica claramente si faltan datos o experiencias personales.",
+                in: lang)
+        case .recap:
+            return tr(
+                "解释当前这一段对话在讨论什么、为什么谈到这里、说到哪一步。只补充理解它必需的前文。",
+                en: "Explain what the current segment of the conversation is about, why it got here, and where it stands now. Include only the prior context strictly needed to understand it.",
+                fr: "Explique de quoi parle le passage actuel de la discussion, comment on en est arrivé là et où l'on en est. N'ajoute que le contexte antérieur strictement nécessaire pour comprendre.",
+                es: "Explica qué se está tratando en este tramo de la conversación, por qué se llegó a este punto y en qué etapa está. Incluye solo el contexto previo indispensable para entenderlo.",
+                in: lang)
+        case .follow:
+            return tr(
+                "给我三个可以顺着当前话题提出的具体问题，避免重复已解决的问题。",
+                en: "Suggest three specific follow-up questions I can ask naturally on the current topic, avoiding anything already resolved.",
+                fr: "Propose trois questions précises que je peux poser dans la continuité du sujet actuel, sans répéter ce qui est déjà résolu.",
+                es: "Sugiere tres preguntas concretas que puedo hacer siguiendo el tema actual, evitando repetir lo que ya quedó resuelto.",
+                in: lang)
+        case .custom:
+            return tr(
+                "整理当前分歧和下一步可采取的行动。",
+                en: "Summarize the current disagreements and concrete next steps I can take.",
+                fr: "Résume les points de désaccord actuels et les prochaines actions concrètes à envisager.",
+                es: "Resume los desacuerdos actuales y los próximos pasos concretos que se pueden tomar.",
+                in: lang)
+        case .solve:
+            return tr(
+                "我正在做代码面试题。根据题图，依次用简体中文解释题目和输入输出要求、说明解题思路和复杂度、给出完整代码。编程语言优先按题图要求，否则使用 Python 并注明。截图缺失的约束请明确标出。",
+                en: "I am solving a coding interview problem. Based on the screenshot, explain the problem statement and input/output requirements, outline the approach and time/space complexity, and provide complete code. Prefer the language requested in the screenshot; otherwise use Python and note it. Clearly flag any missing constraints.",
+                fr: "Je résous un exercice d'entretien de programmation. D'après la capture, explique l'énoncé et les entrées/sorties attendues, détaille la démarche et la complexité, puis fournis le code complet. Utilise en priorité le langage demandé sur la capture, sinon Python en le précisant. Signale clairement toute contrainte manquante.",
+                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Según la captura, explica el enunciado y los requisitos de entrada/salida, detalla el enfoque y la complejidad, y proporciona el código completo. Prioriza el lenguaje indicado en la captura; si no aparece, usa Python e indícalo. Señala claramente cualquier restricción que falte.",
+                in: lang)
+        case .bilingual:
+            return tr(
+                "我正在做代码面试题。先用简体中文说明题目和需要完成的任务，再提供两份等义、可独立复制给编程助手的实现提示词。分别标记「中文版」和「英文版」，用两个独立代码块。提示词应复述题意、输入输出、可见约束、边界情况及验收要求。只有英文版代码块内的提示词使用英语。若题图不完整，注明哪些信息待确认。",
+                en: "I am solving a coding interview problem. First explain the problem and task in English, then provide a complete, self-contained implementation prompt inside a code block that can be pasted directly into a coding assistant. Restate the problem, input/output, visible constraints, edge cases, and acceptance criteria. Note any details missing from the screenshot.",
+                fr: "Je résous un exercice d'entretien de programmation. Explique d'abord le problème et la tâche en français, puis fournis deux prompts d'implémentation équivalents, prêts à copier vers un assistant de code : un bloc marqué « Version française » et un bloc marqué « Version anglaise », dans deux blocs de code séparés. Chaque prompt doit reprendre l'énoncé, les entrées/sorties, les contraintes visibles, les cas limites et les critères de validation. Seul le bloc « Version anglaise » doit être rédigé en anglais. Indique toute information manquante.",
+                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Primero explica el problema y la tarea en español, y luego proporciona dos prompts de implementación equivalentes y listos para copiar en un asistente de código: un bloque marcado «Versión en español» y otro «Versión en inglés», en dos bloques de código separados. Cada prompt debe repetir el enunciado, entradas/salidas, restricciones visibles, casos límite y criterios de aceptación. Solo el bloque «Versión en inglés» debe escribirse en inglés. Indica si falta algún dato en la captura.",
+                in: lang)
+        case .region:
+            return tr(
+                "根据框选截图和会议上下文回答图中的问题。先给出结论，再解释依据和步骤。涉及代码时给出可复制的完整代码。信息不足时注明缺失内容。",
+                en: "Answer the question shown in the selected screen region using the meeting context. Start with the conclusion, then explain the reasoning and steps. Provide complete copyable code when code is involved. Note any missing information.",
+                fr: "Réponds à la question visible sur la zone capturée en t'appuyant sur le contexte de la réunion. Donne d'abord la conclusion, puis explique le raisonnement et les étapes. Fournis un code complet et copiable s'il s'agit de code. Signale toute information manquante.",
+                es: "Responde a la pregunta de la zona capturada usando el contexto de la reunión. Da primero la conclusión y luego explica el razonamiento y los pasos. Si implica código, ofrece código completo listo para copiar. Indica si falta información.",
+                in: lang)
+        case .image:
+            return tr(
+                "解释截图中的内容，列出我接下来应该做什么，注明无法辨认的信息。",
+                en: "Explain what is shown in the screenshot, list what I should do next, and note anything unreadable.",
+                fr: "Explique ce qui figure sur la capture d'écran, indique ce que je dois faire ensuite et signale ce qui est illisible.",
+                es: "Explica qué aparece en la captura de pantalla, indica qué debo hacer a continuación y señala cualquier parte ilegible.",
+                in: lang)
+        case .chat:
+            return tr(
+                "结合会议和用户提供的资料，回答用户这次的提问。",
+                en: "Answer the user's question using the meeting transcript and the provided background materials.",
+                fr: "Réponds à la question de l'utilisateur en t'appuyant sur la réunion et les documents fournis.",
+                es: "Responde a la pregunta del usuario apoyándote en la reunión y en el material de contexto proporcionado.",
+                in: lang)
+        case .summary:
+            return tr(
+                "仅依据整场转录，用简体中文 Markdown 输出。第一行用 # 加一个简短、具体的中文会议标题。接着依次使用 ## 会议总结（按讨论过程详细归纳）、## 摘要（两三句话）、## 行动项（任务、负责人、截止日期）、## 关键要点（决定、分歧、风险及时间点）。缺失信息写未明确。",
+                en: "Based strictly on the full transcript, output Markdown in English. Start the first line with # followed by a short, specific English meeting title. Then use these exact sections in order: ## Meeting Summary (detailed chronological synthesis), ## Overview (two or three sentences), ## Action Items (task, owner, due date), and ## Key Points (decisions, disagreements, risks, and dates). Write 'Not specified' for missing details.",
+                fr: "En t'appuyant uniquement sur l'intégralité de la transcription, rédige en Markdown en français. La première ligne commence par # suivi d'un titre court et précis en français. Enchaîne ensuite exactement avec : ## Compte rendu (synthèse détaillée dans l'ordre de la discussion), ## Résumé (deux ou trois phrases), ## Actions à suivre (tâche, responsable, échéance) et ## Points clés (décisions, désaccords, risques et dates). Indique « Non précisé » si une information manque.",
+                es: "Basándote únicamente en la transcripción completa, escribe la salida en Markdown en español. La primera línea empieza por # seguido de un título breve y concreto en español. Continúa exactamente con estas secciones: ## Resumen detallado (síntesis cronológica detallada), ## Síntesis (dos o tres frases), ## Elementos de acción (tarea, responsable, fecha límite) y ## Puntos clave (decisiones, desacuerdos, riesgos y fechas). Escribe «No especificado» cuando falte información.",
+                in: lang)
+        }
+    }
+}
+struct ModelRoute: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var provider: Provider
+    var model = ""
+    var enabled = false
+}
+enum DockIcon: String, Codable, CaseIterable {
+    case meeting = "Meeting Me", launch = "Launch", activity = "活动监视器", finder = "访达"
+    func title(in lang: AppLanguage) -> String {
+        switch self {
+        case .meeting: return "Meeting Me"
+        case .launch: return "Launch"
+        case .activity: return tr("活动监视器", en: "Activity Monitor", fr: "Moniteur d'activité", es: "Monitor de Actividad", in: lang)
+        case .finder: return tr("访达", en: "Finder", fr: "Finder", es: "Finder", in: lang)
+        }
+    }
+}
+extension ASR {
+    var isLocal: Bool { self == .apple || self == .nemo || localModel != nil }
+    static let localChoices = ASR.allCases.filter(\.isLocal)
+}
+struct Settings: Codable {
+    var uiLanguage = AppLanguage.system
+    var mode = Mode.both, asr = ASR.apple, translator = Translator.apple
+    var mic = "", output = "", speech = "en-US", micSpeech = "", source = "en", target = "zh-Hans"
+    var endpoint = "http://127.0.0.1:11434/v1", whisper = "http://127.0.0.1:8080/inference"
+    var ollama = "http://127.0.0.1:11434", translationModel = ""
+    var translationPrompt = ""
+    var liveModel = "gemini-3.5-live-translate-preview", project = "", sonioxModel = "stt-rt-v6"
+    var routes = Provider.allCases.map { ModelRoute(provider: $0) }
+    var prompts = [String: String]()
+    var display: UInt32 = 0
+    var opacity = 0.84, stealth = false, lines = 3, translatedLines = 2, silence = 20, fontSize = 15.0
+    var autoSummary = true
+    var translateMic = false, showMic = true, light = false, originalImage = false
+    var primaryAccount = 0, useScreenAudio = false
+    var hotkeys = [String: Int]()
+    var shortcutStyle = 0
+    var micTranslator = Translator.apple
+    var directMic = false, subtitles = false
+    var normalIcon = DockIcon.meeting, stealthIcon = DockIcon.launch
+    var backupASR = ASR.mlx
+    var resolvedLanguage: AppLanguage { uiLanguage.resolved }
+    var effectiveTranslationPrompt: String {
+        let trimmed = translationPrompt.clean
+        if trimmed.isEmpty || L10n.allDefaultTranslationPrompts.contains(trimmed) {
+            return L10n.defaultTranslationPrompt(in: resolvedLanguage)
+        }
+        return translationPrompt
+    }
+    var speechPacks: [String] {
+        var codes = SpeechLanguages.common
+        for code in [speech, micSpeech, appleBackupLanguage].map({ $0.clean })
+        where !code.isEmpty && code != "auto" && !codes.contains(code) { codes.append(code) }
+        return codes
+    }
+    var bindings = [String: KeyBinding]()
+    var minimumPanelWidth = 620
+    var appleBackupLanguage = ""
+    var recognitionOrder: [ASR] {
+        if asr == .apple { return [.apple] }
+        if asr.isLocal || backupASR == .apple || !backupASR.isLocal { return [asr, .apple] }
+        return [asr, backupASR, .apple]
+    }
+    var hideSeconds = 4, hideKey = 0, hideModifiers = 0
+    var preferredRoute: UUID?
+    var windowTranslation = true
+    var trashMeetingFiles = false
+    var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }
+    func translation(for src: Source) -> Settings? {
+        guard translationVisible, mode.sources.contains(src), src == .system || mode == .room || translateMic else {
+            return nil
+        }
+        var result = self
+        if src == .mic {
+            if translator == .live { result.translator = micTranslator }
+            if !micSpeech.isEmpty { result.source = micSpeech }
+        }
+        return result
+    }
+    var enabledRoutes: [ModelRoute] { routes.filter { $0.enabled && !$0.model.clean.isEmpty } }
+    var selectedRoute: UUID? {
+        enabledRoutes.first(where: { $0.id == preferredRoute })?.id ?? enabledRoutes.first?.id
+    }
+    var prioritized: Settings {
+        var copy = self
+        if let i = copy.routes.firstIndex(where: { $0.id == selectedRoute }) {
+            let route = copy.routes.remove(at: i); copy.routes.insert(route, at: 0)
+        }
+        return copy
+    }
+    func language(_ src: Source) -> String { src == .mic && !micSpeech.isEmpty ? micSpeech : speech }
+    func prompt(_ action: Action) -> String { prompts[action.rawValue] ?? action.instruction(in: resolvedLanguage) }
+}
+struct Attachment: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var text: String
+}
+struct Meeting: Codable, Identifiable {
+    var id = UUID()
+    var title = ""
+    var start = Date()
+    var end: Date?
+    var mode = Mode.both
+    var context = ""
+    var files = [Attachment]()
+    var summary = ""
+    var imported: Bool?
+    var directory: String?
+    var generatedTitle: String?
+    var folder: URL { Store.root.appendingPathComponent(directory ?? id.uuidString) }
+    var displayTitle: String {
+        let date = Self.format(start, "yyyy-MM-dd HH:mm")
+        guard let generatedTitle, !generatedTitle.clean.isEmpty else { return date }
+        return generatedTitle + "  ·  " + date
+    }
+    static func format(_ date: Date, _ pattern: String) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = pattern
+        return f.string(from: date)
+    }
+    static func folderName(_ date: Date) -> String { format(date, "yyyy-MM-dd HH-mm-ss-SSS") }
+    mutating func applySummary(_ markdown: String) {
+        summary = markdown
+        if let heading = markdown.split(separator: "\n").first(where: { $0.hasPrefix("# ") }) {
+            generatedTitle = String(heading.dropFirst(2).prefix(100)).replacingOccurrences(of: "**", with: "").clean
+            if let generatedTitle, !generatedTitle.isEmpty { title = generatedTitle }
+        }
+    }
+    func audio(_ source: Source) -> URL { folder.appendingPathComponent(source.rawValue + ".wav") }
+}
+struct Line: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var time: Double
+    var speaker: String
+    var text: String
+    var partial = false
+}
+struct Reply: Codable, Identifiable {
+    var id = UUID()
+    var question: String
+    var answer: String
+    var model: String
+    var turn: Turn?
+    var image: String?
+    var isSummary: Bool?
+}
+func clockText(_ seconds: Double) -> String {
+    let n = max(0, Int(seconds))
+    return String(format: "%02d:%02d:%02d", n / 3600, n / 60 % 60, n % 60)
+}
+func ordered(_ lines: [Line]) -> [Line] { lines.sorted { $0.time < $1.time } }
+
+enum SpeechLanguages {
+    static let common = ["fr-FR", "en-US", "en-GB", "zh-CN"]
+    static func name(_ code: String, in lang: AppLanguage = L10n.current) -> String {
+        switch lang.resolved {
+        case .zh:
+            return ["fr-FR": "法语（法国）", "en-US": "英语（美国）", "en-GB": "英语（英国）", "zh-CN": "中文（中国大陆）", "es-ES": "西班牙语（西班牙）"][code]
+                ?? Locale(identifier: "zh-Hans").localizedString(forIdentifier: code) ?? code
+        default:
+            return Locale(identifier: lang.localeIdentifier).localizedString(forIdentifier: code) ?? code
+        }
+    }
+}
