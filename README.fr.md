@@ -97,8 +97,8 @@ Nécessite un Mac **Apple Silicon** sous **macOS 26.4+**.
 
 ### Option 1 · Télécharger l’application prête à l’emploi (sans Xcode)
 
-1. Téléchargez `Meeting-Me-v1.4-macOS-arm64.zip` depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
-2. Décompressez et glissez `Meeting Me.app` dans `/Applications`.
+1. Téléchargez `Meeting-Me-v1.4-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+2. Ouvrez le DMG et glissez `Meeting Me.app` dans `Applications`.
 3. Cette version gratuite utilise une signature ad-hoc (sans notarisation Apple payante). Si macOS bloque le premier lancement, exécutez une fois dans le Terminal :
 
 ```sh
