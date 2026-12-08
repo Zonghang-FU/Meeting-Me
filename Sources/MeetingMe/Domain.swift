@@ -104,6 +104,7 @@ enum Provider: String, CaseIterable, Codable {
             ? tr("OpenAI 兼容", en: "OpenAI-Compatible", fr: "Compatible OpenAI", es: "Compatible OpenAI", in: lang)
             : rawValue
     }
+    var supportsWebSearch: Bool { self == .deepseek || self == .gemini }
     func base(_ s: Settings) -> String {
         switch self {
         case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
@@ -275,6 +276,7 @@ struct Settings: Codable {
     var prompts = [String: String]()
     var display: UInt32 = 0
     var opacity = 0.84, stealth = false, lines = 3, translatedLines = 2, silence = 20, fontSize = 15.0
+    var subtitleFontSize = 15.0
     var autoSummary = true
     var translateMic = false, showMic = true, light = false, originalImage = false
     var primaryAccount = 0, useScreenAudio = false
@@ -311,7 +313,10 @@ struct Settings: Codable {
     var windowTranslation = true
     var trashMeetingFiles = false
     var saveListenHistory = true
+    var echoCancellation = false
+    var autoStopMinutes = 5
     var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
+    func effectiveFontSize(subtitles: Bool) -> Double { subtitles ? subtitleFontSize : fontSize }
     var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }
     func translation(for src: Source) -> Settings? {
         guard translationVisible, mode.sources.contains(src), src == .system || mode == .room || translateMic else {
@@ -328,12 +333,58 @@ struct Settings: Codable {
     var selectedRoute: UUID? {
         enabledRoutes.first(where: { $0.id == preferredRoute })?.id ?? enabledRoutes.first?.id
     }
-    var prioritized: Settings {
+    var webSearchPreferredRoute: ModelRoute? {
+        let eligible = enabledRoutes.filter { $0.provider.supportsWebSearch }
+        if let currentID = selectedRoute, let current = eligible.first(where: { $0.id == currentID }) {
+            return current
+        }
+        return eligible.first(where: { $0.provider == .deepseek })
+            ?? eligible.first(where: { $0.provider == .gemini })
+    }
+    var prioritized: Settings { prioritized(webSearch: false) }
+    func prioritized(webSearch: Bool) -> Settings {
         var copy = self
+        if webSearch {
+            let eligible = copy.enabledRoutes.filter { $0.provider.supportsWebSearch }
+            var ordered = [ModelRoute]()
+            if let preferred = webSearchPreferredRoute { ordered.append(preferred) }
+            for route in eligible where route.provider == .deepseek && !ordered.contains(where: { $0.id == route.id }) {
+                ordered.append(route)
+            }
+            for route in eligible where route.provider == .gemini && !ordered.contains(where: { $0.id == route.id }) {
+                ordered.append(route)
+            }
+            copy.routes = ordered
+            return copy
+        }
         if let i = copy.routes.firstIndex(where: { $0.id == selectedRoute }) {
             let route = copy.routes.remove(at: i); copy.routes.insert(route, at: 0)
         }
         return copy
+    }
+    func selectedModels(for provider: Provider) -> Set<String> {
+        Set(routes.filter { $0.provider == provider && !$0.model.clean.isEmpty }.map { $0.model.clean })
+    }
+    mutating func toggleModel(_ modelID: String, for provider: Provider) {
+        let trimmed = modelID.clean
+        guard !trimmed.isEmpty else { return }
+        if let idx = routes.firstIndex(where: { $0.provider == provider && $0.model.clean == trimmed }) {
+            let sameProviderCount = routes.filter { $0.provider == provider }.count
+            if sameProviderCount > 1 {
+                routes.remove(at: idx)
+            } else {
+                routes[idx].model = ""
+                routes[idx].enabled = false
+            }
+            return
+        }
+        if let emptyIdx = routes.firstIndex(where: { $0.provider == provider && $0.model.clean.isEmpty }) {
+            routes[emptyIdx].model = trimmed
+            routes[emptyIdx].enabled = true
+            return
+        }
+        let insertAt = routes.lastIndex(where: { $0.provider == provider }).map { $0 + 1 } ?? routes.endIndex
+        routes.insert(ModelRoute(provider: provider, model: trimmed, enabled: true), at: insertAt)
     }
     func language(_ src: Source) -> String { src == .mic && !micSpeech.isEmpty ? micSpeech : speech }
     func prompt(_ action: Action) -> String {

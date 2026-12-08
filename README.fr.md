@@ -67,14 +67,14 @@ Meeting Me vous offre gratuitement la protection de fenêtre, la transcription l
 
 ## 🎯 Une petite fenêtre, quatre usages géniaux
 
-### 01 · 🎙️ Double piste audio & traduction en direct
-Enregistrez le son système et votre micro séparément en visio, ou uniquement le micro en présentiel. Faites défiler la transcription et la traduction séparément sans perdre le fil. Compatible **Apple hors ligne, Google, DeepL, Ollama** et **Google Live Translate**.
+### 01 · 🎙️ Double piste audio, WebRTC AEC3 & traduction en direct
+Enregistrez le son système et votre micro séparément en visio, ou uniquement le micro en présentiel. Activez l’**annulation d’écho WebRTC AEC3** intégrée sur haut-parleurs (sans baisser le volume ni perturber Zoom/Teams). Inclut un **arrêt automatique après inactivité** (silencieux en mode discret) et la compatibilité **Apple hors ligne, Google, DeepL, Ollama** et **Google Live Translate**.
 
 ### 02 · 🎬 Cours, conférences ou vidéos en VO ? Mode Sous-titres !
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Fenêtre autonome de sous-titres bilingues"></p>
 
-Capturez uniquement le son système dans un bandeau de sous-titres épuré. Taille du texte, nombre de lignes, opacité et thème clair/sombre réglables en un instant.
+Capturez uniquement le son système dans un bandeau de sous-titres épuré avec sa **taille de texte indépendante**, nombre de lignes, opacité, thème clair/sombre et une option **sans enregistrement** en mode Traduction en direct.
 
 ### 03 · 🤖 Une IA qui suit vraiment toute la conversation
 Glissez votre ordre du jour, CV ou notes de projet avant l’appel. L’assistant suit chaque prise de parole horodatée et ses corrections :
@@ -82,12 +82,13 @@ Glissez votre ordre du jour, CV ou notes de projet avant l’appel. L’assistan
 - **Question :** Repère la dernière question en attente avec toutes ses contraintes.
 - **Réponse :** Rédige une réponse prête à être prononcée, fidèle à vos documents.
 - **Résumé & Relances :** Un moment d’inattention ? Rattrapez le sujet instantanément et obtenez 3 questions de suivi pertinentes.
-- **Capture d’écran ou de zone :** Capturez l’écran ou sélectionnez une zone — rendu Markdown propre, coloration syntaxique et copie en un clic !
+- **Capture d’écran ou de zone :** Capturez l’écran ou sélectionnez une zone — rendu Markdown propre, blocs de code proportionnels et copie en un clic !
+- **Recherche web par réunion (`🌐 Web`) :** Activez ponctuellement la recherche web pour la réunion en cours via **DeepSeek** ou **Gemini** (bascule automatique et remise à zéro en fin d’appel).
 
-Personnalisez chaque prompt dans **Réglages → Prompts** et basculez entre **Gemini, Groq, DeepSeek** et tout serveur **compatible OpenAI (dont Ollama en local)** avec secours automatique.
+Personnalisez chaque prompt dans **Réglages → Prompts**, sélectionnez **plusieurs modèles par fournisseur** et basculez entre **Gemini, Groq, DeepSeek** et tout serveur **compatible OpenAI (dont Ollama en local)** avec secours automatique.
 
-### 04 · 📂 Un enregistrement déjà prêt ? Importez-le en un clic
-Importez un fichier audio ou vidéo depuis l’**Historique**, cliquez sur la forme d’onde pour sauter exactement au bon passage et exportez en TXT horodaté. Le compte rendu optionnel utilise uniquement la transcription brute : vos questions privées et notes personnelles n’y fuient jamais.
+### 04 · 📂 Lecture synchronisée façon paroles, suppression groupée & dossiers séparés
+Importez un fichier audio ou vidéo ou réécoutez vos réunions depuis l’**Historique** : **lecture synchronisée façon paroles** (clic pour naviguer, double-clic pour lire, défilement intelligent), forme d’onde alignée, **suppression par lot** et dossiers `Settings/` et `Meetings/` séparés. Le compte rendu optionnel utilise uniquement la transcription brute.
 
 ---
 
@@ -97,7 +98,7 @@ Nécessite un Mac **Apple Silicon** sous **macOS 26.4+**.
 
 ### Option 1 · Télécharger l’application prête à l’emploi (sans Xcode)
 
-1. Téléchargez `Meeting-Me-v1.4-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Téléchargez `Meeting-Me-v1.6-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Ouvrez le DMG et glissez `Meeting Me.app` dans `Applications`.
 3. Cette version gratuite utilise une signature ad-hoc (sans notarisation Apple payante). Si macOS bloque le premier lancement, exécutez une fois dans le Terminal :
 

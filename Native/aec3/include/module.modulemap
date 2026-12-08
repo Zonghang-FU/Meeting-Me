@@ -1,0 +1,4 @@
+module MeetingMeAEC3 {
+    header "meetingme_aec3.h"
+    export *
+}

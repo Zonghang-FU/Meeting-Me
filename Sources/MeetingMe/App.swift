@@ -186,11 +186,16 @@ final class FloatingPanel: NSPanel {
         if !session.recording { panel.orderOut(nil); subtitles.orderOut(nil) }
         protect(); main.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); protect()
     }
-    func finishedMeeting() {
+    func finishedMeeting(autoStopped: Bool = false) {
         closePanelMenu()
-        let stayHidden = hidden
+        let stayHidden = hidden || (autoStopped && session.settings.stealth)
         invalidateReveal(); panel.orderOut(nil); subtitles.orderOut(nil)
-        if !stayHidden { showMain() }
+        if stayHidden {
+            if !main.isVisible { hidden = true }
+            protect()
+        } else {
+            showMain()
+        }
     }
     @objc func showOverlay() {
         closePanelMenu()
@@ -248,8 +253,10 @@ final class FloatingPanel: NSPanel {
     }
     func sizePanels() {
         guard let panel, let subtitles else { return }
-        let h = CaptionMetrics.height(session.settings) + (session.offerMicSwitch ? 37 : 0)
-        func resize(_ w: NSWindow, _ height: CGFloat, _ minWidth: CGFloat, _ fixed: Bool) {
+        let banners = CGFloat((session.offerMicSwitch ? 37 : 0) + (session.autoStopRemaining != nil ? 37 : 0))
+        let panelH = CaptionMetrics.height(session.settings, subtitles: false) + banners
+        let subtitleH = CaptionMetrics.height(session.settings, subtitles: true) + banners
+        func resize(_ w: NSWindow, _ height: CGFloat, _ minWidth: CGFloat, _ fixed: Bool, minBody: CGFloat) {
             let top = w.frame.maxY
             w.minSize = NSSize(width: minWidth, height: 1)
             w.maxSize = NSSize(width: 10000, height: 10000)
@@ -258,15 +265,15 @@ final class FloatingPanel: NSPanel {
             frame.size.height = height
             frame.origin.y = top - height
             w.setFrame(frame, display: true)
-            w.minSize = NSSize(width: minWidth, height: fixed ? height : min(height, h + 232))
+            w.minSize = NSSize(width: minWidth, height: fixed ? height : min(height, minBody))
             if fixed { w.maxSize = NSSize(width: 10000, height: height) }
         }
         let collapse = session.collapsed
         if !wasCollapsed { expandedHeight = panel.frame.height }
         let width = CGFloat(min(1000, max(620, session.settings.minimumPanelWidth)))
-        resize(panel, collapse ? h + 148 : max(expandedHeight, h + 265), width, collapse)
+        resize(panel, collapse ? panelH + 148 : max(expandedHeight, panelH + 265), width, collapse, minBody: panelH + 232)
         wasCollapsed = collapse
-        resize(subtitles, h + 54, 330, true)
+        resize(subtitles, subtitleH + 54, 330, true, minBody: subtitleH + 54)
     }
     func closePanelMenu() {
         menuMonitors.forEach { NSEvent.removeMonitor($0) }; menuMonitors.removeAll()

@@ -185,12 +185,21 @@ final class AudioPipe: @unchecked Sendable {
     private var pending = Data(), track: Track?, closed = false, failed = false
     private var lastTime = 0.0
     private let origin: Double
+    private let transform: ((Data, Double) -> Data)?
+    private let flush: ((Double) -> Data)?
     let deliver: (Data, Double) -> Void
     let error: (String) -> Void
-    init(url: URL?, origin: Double, deliver: @escaping (Data, Double) -> Void, error: @escaping (String) -> Void)
+    init(
+        url: URL?, origin: Double,
+        transform: ((Data, Double) -> Data)? = nil,
+        flush: ((Double) -> Data)? = nil,
+        deliver: @escaping (Data, Double) -> Void,
+        error: @escaping (String) -> Void
+    )
         throws
     {
-        self.origin = origin; self.deliver = deliver; self.error = error
+        self.origin = origin; self.transform = transform; self.flush = flush
+        self.deliver = deliver; self.error = error
         track = try url.map(Track.init)
     }
     func accept(_ sample: CMSampleBuffer) {
@@ -241,7 +250,11 @@ final class AudioPipe: @unchecked Sendable {
     }
     private func write(_ buffer: AVAudioPCMBuffer, _ time: Double) throws {
         guard buffer.frameLength > 0, let samples = buffer.int16ChannelData?[0] else { return }
-        let data = Data(bytes: samples, count: Int(buffer.frameLength) * 2)
+        let raw = Data(bytes: samples, count: Int(buffer.frameLength) * 2)
+        try emitPCM(transform?(raw, time) ?? raw, time: time)
+    }
+    private func emitPCM(_ data: Data, time: Double) throws {
+        guard !data.isEmpty else { return }
         pending.append(data)
         if pending.count >= 3200 {
             deliver(pending, time); pending.removeAll(keepingCapacity: true)
@@ -250,6 +263,7 @@ final class AudioPipe: @unchecked Sendable {
     }
     private func finishFormat() throws {
         for tail in try converter.drain() { try write(tail, lastTime) }
+        if let extra = flush?(lastTime), !extra.isEmpty { try emitPCM(extra, time: lastTime) }
         if !pending.isEmpty { deliver(pending, lastTime); pending.removeAll(keepingCapacity: true) }
     }
     func close(_ time: Double) throws {

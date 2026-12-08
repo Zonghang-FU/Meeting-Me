@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${CONFIGURATION:-release}
+if [[ ! -f Vendor/AEC3/MeetingMeAEC3.xcframework/Info.plist ]] && command -v cargo >/dev/null 2>&1; then
+  scripts/build-aec3.sh
+fi
 swift build -c "$mode" -j 6 --product MeetingMe
 bin=$(swift build -c "$mode" --show-bin-path)
 target="$PWD/dist/Meeting Me.app"

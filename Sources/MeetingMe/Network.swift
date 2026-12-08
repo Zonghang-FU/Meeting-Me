@@ -172,32 +172,52 @@ enum Models {
         }
         return (result["data"] as? [JSON] ?? []).compactMap { $0["id"] as? String }.sorted()
     }
-    static func run(_ route: ModelRoute, _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?) async throws
+    static func requestBody(_ route: ModelRoute, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false) -> JSON {
+        let p = route.provider
+        let model = route.model.clean
+        if p == .gemini {
+            var body: JSON = [
+                "systemInstruction": ["parts": [["text": prompt.system]]],
+                "contents": prompt.gemini(jpeg),
+            ]
+            if webSearch {
+                body["tools"] = [["google_search": JSON()]]
+            }
+            return body
+        }
+        var body: JSON = ["model": model, "messages": prompt.openAI(jpeg)]
+        if p == .deepseek && webSearch {
+            body["tools"] = [
+                ["type": "deepseek_web_search"],
+                ["type": "deepseek_read_url"],
+            ]
+        }
+        return body
+    }
+    static func run(_ route: ModelRoute, _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false) async throws
         -> String
     {
         let p = route.provider
         let base = p.base(settings).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let model = route.model.clean
+        let body = requestBody(route, prompt, jpeg, webSearch: webSearch)
+        let timeout: Double = webSearch ? 60 : 35
         if p == .gemini {
-            let body: JSON = [
-                "systemInstruction": ["parts": [["text": prompt.system]]], "contents": prompt.gemini(jpeg),
-            ]
             let result = try await HTTP.json(
-                base + "/models/" + model + ":generateContent", body, headers: headers(p), timeout: 35)
+                base + "/models/" + model + ":generateContent", body, headers: headers(p), timeout: timeout)
             let choice = (result["candidates"] as? [JSON])?.first
             let partsOut = (choice?["content"] as? JSON)?["parts"] as? [JSON]
             return try nonempty(
                 partsOut?.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined())
         }
-        let messages = prompt.openAI(jpeg)
         let result = try await HTTP.json(
-            base + "/chat/completions", ["model": model, "messages": messages], headers: headers(p), timeout: 35)
+            base + "/chat/completions", body, headers: headers(p), timeout: timeout)
         let first = (result["choices"] as? [JSON])?.first
         return try nonempty((first?["message"] as? JSON)?["content"] as? String)
     }
     static func answer(
-        _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?,
-        call: (ModelRoute, Settings, Prompt, Data?) async throws -> String = run,
+        _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false,
+        call: ((ModelRoute, Settings, Prompt, Data?) async throws -> String)? = nil,
         progress: @escaping @MainActor (String) -> Void
     ) async throws -> (String, String) {
         let l = settings.resolvedLanguage
@@ -207,16 +227,28 @@ enum Models {
             let name = r.provider.title(in: l) + " · " + r.model
             await progress(
                 (errors.isEmpty
-                    ? tr("正在请求 ", en: "Requesting ", fr: "Requête vers ", es: "Consultando ", in: l)
+                    ? (webSearch
+                        ? tr("正在联网搜索 ", en: "Searching web via ", fr: "Recherche web via ", es: "Buscando en la web con ", in: l)
+                        : tr("正在请求 ", en: "Requesting ", fr: "Requête vers ", es: "Consultando ", in: l))
                     : tr("上一个模型失败，切换到 ", en: "Previous model failed, switching to ", fr: "Modèle précédent en échec, bascule vers ", es: "El modelo anterior falló, cambiando a ", in: l))
                     + name)
-            do { return (try await call(r, settings, prompt, jpeg), name) } catch {
+            do {
+                let text: String
+                if let call {
+                    text = try await call(r, settings, prompt, jpeg)
+                } else {
+                    text = try await run(r, settings, prompt, jpeg, webSearch: webSearch)
+                }
+                return (text, name)
+            } catch {
                 errors.append(name + "  " + error.localizedDescription)
             }
         }
         throw Failure(
             errors.isEmpty
-                ? tr("请在设置的「回答模型」中选择并启用模型。", en: "Please select and enable a model in Settings → Models.", fr: "Sélectionne et active un modèle dans Réglages → Modèles.", es: "Selecciona y activa un modelo en Ajustes → Modelos.", in: l)
+                ? (webSearch
+                    ? tr("没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。", en: "No web-search model configured. Enable a DeepSeek or Gemini model in Settings → Models.", fr: "Aucun modèle compatible recherche web configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.", es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.", in: l)
+                    : tr("请在设置的「回答模型」中选择并启用模型。", en: "Please select and enable a model in Settings → Models.", fr: "Sélectionne et active un modèle dans Réglages → Modèles.", es: "Selecciona y activa un modelo en Ajustes → Modelos.", in: l))
                 : errors.joined(separator: "\n"))
     }
 }

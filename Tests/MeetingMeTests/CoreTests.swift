@@ -582,6 +582,197 @@ final class ReliabilityTests: XCTestCase {
         s.saveListenHistory = true
         XCTAssertTrue(s.shouldSaveCurrentMeeting)
     }
+    func testInactivityAutoStopCountdownCancelBusyAndDisable() {
+        var guardState = InactivityAutoStop()
+        guardState.start(at: 100)
+
+        // Still within 5-minute inactivity window.
+        var res = guardState.evaluate(at: 399, timeoutMinutes: 5, busy: false)
+        XCTAssertNil(res.remaining); XCTAssertFalse(res.shouldStop)
+
+        // Exactly 5 minutes of inactivity -> starts 60-second countdown.
+        res = guardState.evaluate(at: 400, timeoutMinutes: 5, busy: false)
+        XCTAssertEqual(res.remaining, 60); XCTAssertFalse(res.shouldStop)
+
+        res = guardState.evaluate(at: 430, timeoutMinutes: 5, busy: false)
+        XCTAssertEqual(res.remaining, 30); XCTAssertFalse(res.shouldStop)
+
+        // User cancels / activity occurs -> clears countdown and resets 5-minute clock.
+        guardState.noteActivity(at: 435)
+        res = guardState.evaluate(at: 734, timeoutMinutes: 5, busy: false)
+        XCTAssertNil(res.remaining); XCTAssertFalse(res.shouldStop)
+
+        // Busy waiting on LLM keeps meeting alive and prevents countdown.
+        res = guardState.evaluate(at: 750, timeoutMinutes: 5, busy: true)
+        XCTAssertNil(res.remaining); XCTAssertFalse(res.shouldStop)
+
+        // Custom 2-minute timeout reaches countdown and completes after 60s.
+        res = guardState.evaluate(at: 870, timeoutMinutes: 2, busy: false)
+        XCTAssertEqual(res.remaining, 60); XCTAssertFalse(res.shouldStop)
+        res = guardState.evaluate(at: 929.5, timeoutMinutes: 2, busy: false)
+        XCTAssertEqual(res.remaining, 1); XCTAssertFalse(res.shouldStop)
+        res = guardState.evaluate(at: 930, timeoutMinutes: 2, busy: false)
+        XCTAssertNil(res.remaining); XCTAssertTrue(res.shouldStop)
+
+        // Setting timeoutMinutes = 0 disables auto-stop even mid-countdown.
+        guardState.start(at: 1000)
+        res = guardState.evaluate(at: 1300, timeoutMinutes: 5, busy: false)
+        XCTAssertEqual(res.remaining, 60)
+        res = guardState.evaluate(at: 1310, timeoutMinutes: 0, busy: false)
+        XCTAssertNil(res.remaining); XCTAssertFalse(res.shouldStop)
+    }
+    func testEchoCancellerSuppressesDelayedEchoAndPreservesNearEndSpeech() throws {
+        guard EchoCanceller.available else { throw XCTSkip("MeetingMeAEC3 not linked in this build") }
+        let aec = EchoCanceller(enableNoiseSuppression: true)
+        let sampleRate = 16_000
+        let totalSeconds = 4
+        let totalSamples = sampleRate * totalSeconds
+        let delaySamples = 640  // 40 ms acoustic speaker-to-mic delay
+
+        // Deterministic speech-band broadband signal for far-end speaker playback.
+        var rng: UInt64 = 0x1234_5678_9ABC_DEF0
+        func nextUnit() -> Double {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let val = Double((rng >> 33) & 0x7FFF_FFFF) / Double(0x7FFF_FFFF)
+            return val * 2.0 - 1.0
+        }
+        var farEnd = [Int16](repeating: 0, count: totalSamples)
+        var lp = 0.0
+        for i in 0..<totalSamples {
+            let t = Double(i) / Double(sampleRate)
+            // Speech-like amplitude envelope + filtered broadband excitation.
+            let env = 0.55 + 0.45 * sin(2.0 * .pi * 3.2 * t)
+            lp = 0.72 * lp + 0.28 * nextUnit()
+            let sample = (lp * 18_000.0 + sin(2.0 * .pi * 410.0 * t) * 4_000.0) * env
+            farEnd[i] = Int16(max(-32767.0, min(32767.0, sample)))
+        }
+
+        // Mic captures 55% delayed echo for 0..4s, plus strong near-end speech during 3..4s.
+        var micRaw = [Int16](repeating: 0, count: totalSamples)
+        var nearLp = 0.0
+        for i in 0..<totalSamples {
+            let echo = i >= delaySamples ? Double(farEnd[i - delaySamples]) * 0.55 : 0.0
+            var near = 0.0
+            if i >= sampleRate * 3 {
+                let t = Double(i) / Double(sampleRate)
+                nearLp = 0.65 * nearLp + 0.35 * nextUnit()
+                near = nearLp * 14_000.0 + sin(2.0 * .pi * 260.0 * t) * 8_000.0
+            }
+            micRaw[i] = Int16(max(-32767.0, min(32767.0, echo + near)))
+        }
+
+        // Stream in 20 ms chunks (320 samples) matching real Core Audio callbacks.
+        let chunkSamples = 320
+        var cleaned = [Int16]()
+        cleaned.reserveCapacity(totalSamples)
+        for start in stride(from: 0, to: totalSamples, by: chunkSamples) {
+            let end = min(start + chunkSamples, totalSamples)
+            let time = Double(end) / Double(sampleRate)
+            let renderData = farEnd[start..<end].withUnsafeBytes { Data($0) }
+            let micData = micRaw[start..<end].withUnsafeBytes { Data($0) }
+            aec.feedRender(renderData, endTime: time)
+            let out = aec.processCapture(micData, endTime: time)
+            out.withUnsafeBytes { raw in
+                cleaned.append(contentsOf: raw.bindMemory(to: Int16.self))
+            }
+        }
+        let tail = aec.flushCapture(endTime: Double(totalSeconds))
+        tail.withUnsafeBytes { raw in
+            cleaned.append(contentsOf: raw.bindMemory(to: Int16.self))
+        }
+        XCTAssertEqual(cleaned.count, totalSamples)
+
+        func rms(_ slice: ArraySlice<Int16>) -> Double {
+            let sum = slice.reduce(0.0) { $0 + Double($1) * Double($1) }
+            return sqrt(sum / Double(max(1, slice.count)))
+        }
+        // Converged pure-echo segment (1.5s .. 2.9s): echo must be heavily suppressed (>12 dB).
+        let rawEchoRMS = rms(micRaw[(sampleRate * 3 / 2)..<(sampleRate * 29 / 10)])
+        let cleanEchoRMS = rms(cleaned[(sampleRate * 3 / 2)..<(sampleRate * 29 / 10)])
+        XCTAssertLessThan(cleanEchoRMS, rawEchoRMS * 0.25, "Expected >12 dB AEC3 echo suppression; raw=\(rawEchoRMS), clean=\(cleanEchoRMS)")
+
+        // Double-talk segment (3.1s .. 3.9s): near-end speech must remain clearly audible.
+        let doubleTalkRMS = rms(cleaned[(sampleRate * 31 / 10)..<(sampleRate * 39 / 10)])
+        XCTAssertGreaterThan(doubleTalkRMS, cleanEchoRMS * 3.0, "Expected near-end speech preserved during double-talk")
+    }
+    func testWebSearchRoutingPriorityAndRequestPayloads() throws {
+        var s = Settings()
+        let groq = ModelRoute(provider: .groq, model: "llama-3.3-70b", enabled: true)
+        let gemini = ModelRoute(provider: .gemini, model: "gemini-2.5-flash", enabled: true)
+        let deepseek = ModelRoute(provider: .deepseek, model: "deepseek-flash", enabled: true)
+        let custom = ModelRoute(provider: .custom, model: "qwen3", enabled: true)
+        s.routes = [groq, gemini, deepseek, custom]
+
+        // When current route is Groq (no web search), DeepSeek is prioritized over Gemini.
+        s.preferredRoute = groq.id
+        XCTAssertEqual(s.webSearchPreferredRoute?.id, deepseek.id)
+        XCTAssertEqual(s.prioritized(webSearch: true).routes.map(\.provider), [.deepseek, .gemini])
+
+        // When current route is already Gemini, keep Gemini first and fall back to DeepSeek.
+        s.preferredRoute = gemini.id
+        XCTAssertEqual(s.webSearchPreferredRoute?.id, gemini.id)
+        XCTAssertEqual(s.prioritized(webSearch: true).routes.map(\.provider), [.gemini, .deepseek])
+
+        // When neither DeepSeek nor Gemini is enabled, no web-search route exists.
+        s.routes = [groq, custom]
+        XCTAssertNil(s.webSearchPreferredRoute)
+        XCTAssertTrue(s.prioritized(webSearch: true).enabledRoutes.isEmpty)
+
+        // Verify official REST payload schemas for Gemini and DeepSeek.
+        let prompt = try Prompt(.chat, settings: s, meeting: Meeting(), lines: [], history: [], question: "Latest news?")
+        let geminiOff = Models.requestBody(gemini, prompt, nil, webSearch: false)
+        XCTAssertNil(geminiOff["tools"])
+        let geminiOn = Models.requestBody(gemini, prompt, nil, webSearch: true)
+        let geminiTools = try XCTUnwrap(geminiOn["tools"] as? [JSON])
+        XCTAssertEqual(geminiTools.count, 1)
+        XCTAssertNotNil(geminiTools[0]["google_search"] as? JSON)
+
+        let deepseekOff = Models.requestBody(deepseek, prompt, nil, webSearch: false)
+        XCTAssertNil(deepseekOff["tools"])
+        let deepseekOn = Models.requestBody(deepseek, prompt, nil, webSearch: true)
+        let deepseekTools = try XCTUnwrap(deepseekOn["tools"] as? [JSON])
+        XCTAssertEqual(deepseekTools.compactMap { $0["type"] as? String }, ["deepseek_web_search", "deepseek_read_url"])
+    }
+    func testMultiModelTogglePerProvider() {
+        var s = Settings()
+        // Default routes have one empty placeholder per provider.
+        s.toggleModel("gemini-2.5-flash", for: .gemini)
+        XCTAssertEqual(s.selectedModels(for: .gemini), ["gemini-2.5-flash"])
+        XCTAssertEqual(s.routes.filter { $0.provider == .gemini }.count, 1)
+        XCTAssertTrue(s.routes.first { $0.provider == .gemini }?.enabled == true)
+
+        // Adding a second and third model for the same provider creates enabled routes without overwriting.
+        s.toggleModel("gemini-2.5-pro", for: .gemini)
+        s.toggleModel("gemini-2.0-flash", for: .gemini)
+        XCTAssertEqual(s.selectedModels(for: .gemini), ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"])
+        XCTAssertEqual(s.routes.filter { $0.provider == .gemini }.count, 3)
+
+        // Unchecking one removes only that route.
+        s.toggleModel("gemini-2.5-pro", for: .gemini)
+        XCTAssertEqual(s.selectedModels(for: .gemini), ["gemini-2.5-flash", "gemini-2.0-flash"])
+        XCTAssertEqual(s.routes.filter { $0.provider == .gemini }.count, 2)
+
+        // Unchecking down to zero leaves one disabled placeholder row for that provider.
+        s.toggleModel("gemini-2.5-flash", for: .gemini)
+        s.toggleModel("gemini-2.0-flash", for: .gemini)
+        XCTAssertTrue(s.selectedModels(for: .gemini).isEmpty)
+        XCTAssertEqual(s.routes.filter { $0.provider == .gemini }.count, 1)
+        XCTAssertEqual(s.routes.first { $0.provider == .gemini }?.enabled, false)
+    }
+    func testIndependentFontSizesAndProportionalCodeSize() {
+        var s = Settings()
+        s.fontSize = 15
+        s.subtitleFontSize = 24
+        XCTAssertEqual(s.effectiveFontSize(subtitles: false), 15)
+        XCTAssertEqual(s.effectiveFontSize(subtitles: true), 24)
+        XCTAssertGreaterThan(
+            CaptionMetrics.height(s, subtitles: true),
+            CaptionMetrics.height(s, subtitles: false))
+        XCTAssertEqual(RichAnswer.codeFontSize(for: 15), 12)
+        XCTAssertEqual(RichAnswer.codeFontSize(for: 20), 16)
+        XCTAssertEqual(RichAnswer.codeFontSize(for: 12), 10)
+        XCTAssertLessThan(RichAnswer.codeFontSize(for: 15), 15)
+    }
     func testRealFileRecognitionAndMLX() async throws {
         guard let path = ProcessInfo.processInfo.environment["MEETING_TEST_PCM"] else { throw XCTSkip("需要测试 PCM") }
         let data = try Data(contentsOf: URL(fileURLWithPath: path))

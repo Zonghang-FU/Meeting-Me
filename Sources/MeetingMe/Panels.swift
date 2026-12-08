@@ -2,9 +2,10 @@ import SwiftUI
 
 enum CaptionMetrics {
     static func row(_ size: Double) -> CGFloat { ceil(size * 1.48) }
-    static func height(_ s: Settings) -> CGFloat {
-        let source = row(s.fontSize) * CGFloat(s.lines)
-        let target = s.translationVisible ? row(s.fontSize) * CGFloat(s.translatedLines) : 0
+    static func height(_ s: Settings, subtitles: Bool = false) -> CGFloat {
+        let fontSize = s.effectiveFontSize(subtitles: subtitles)
+        let source = row(fontSize) * CGFloat(s.lines)
+        let target = s.translationVisible ? row(fontSize) * CGFloat(s.translatedLines) : 0
         return source + target + (source > 0 && target > 0 ? 8 : 0)
     }
 }
@@ -79,26 +80,28 @@ struct CaptionHistory: NSViewRepresentable {
 }
 struct CaptionAreas: View {
     @ObservedObject var s: Session
+    var subtitles = false
     var body: some View {
         let l = s.lang
+        let fontSize = s.settings.effectiveFontSize(subtitles: subtitles)
         VStack(spacing: 8) {
             if s.settings.lines > 0 {
                 let text = s.sourceText
                 CaptionHistory(
                     content: text.isEmpty ? tr("正在听…", en: "Listening...", fr: "Écoute…", es: "Escuchando…", in: l) : text,
-                    size: s.settings.fontSize, light: s.settings.light
+                    size: fontSize, light: s.settings.light
                 )
-                .frame(height: CaptionMetrics.row(s.settings.fontSize) * CGFloat(s.settings.lines))
+                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(s.settings.lines))
             }
             if s.settings.translationVisible {
                 let text = s.targetText
                 CaptionHistory(
                     content: text.isEmpty ? tr("等待译文…", en: "Waiting for translation...", fr: "En attente de traduction…", es: "Esperando traducción…", in: l) : text,
-                    size: s.settings.fontSize, light: s.settings.light
+                    size: fontSize, light: s.settings.light
                 )
-                .frame(height: CaptionMetrics.row(s.settings.fontSize) * CGFloat(s.settings.translatedLines))
+                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(s.settings.translatedLines))
             }
-        }.frame(height: CaptionMetrics.height(s.settings))
+        }.frame(height: CaptionMetrics.height(s.settings, subtitles: subtitles))
     }
 }
 struct DragRegion: NSViewRepresentable {
@@ -118,7 +121,7 @@ struct HoverButton: ButtonStyle {
         @State private var hover = false
         @Environment(\.isEnabled) var enabled
         var body: some View {
-            configuration.label.padding(.horizontal, 6).frame(minHeight: 25)
+            configuration.label.padding(.horizontal, 5).frame(minHeight: 25)
                 .background(
                     Color.primary.opacity(configuration.isPressed ? 0.25 : hover ? 0.17 : 0.055),
                     in: RoundedRectangle(cornerRadius: 6)
@@ -150,6 +153,26 @@ struct MicChoice: View {
                 Text(tr("麦克风无声，切换采集？", en: "No mic audio. Switch capture?", fr: "Micro muet. Changer de capture ?", es: "Micrófono sin audio. ¿Cambiar captura?", in: l)).lineLimit(1)
                 Button(tr("切换", en: "Switch", fr: "Changer", es: "Cambiar", in: l)) { s.switchMicrophone() }
                 Button(tr("保持", en: "Keep", fr: "Garder", es: "Mantener", in: l)) { s.keepMicrophone() }
+            }.font(.caption).buttonStyle(HoverButton())
+        }
+    }
+}
+struct AutoStopBanner: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        if let seconds = s.autoStopRemaining {
+            HStack(spacing: 8) {
+                Image(systemName: "clock.badge.exclamationmark")
+                Text(
+                    tr(
+                        "长时间未操作，\(seconds) 秒后自动结束",
+                        en: "Inactive — ending in \(seconds)s",
+                        fr: "Inactif — fin dans \(seconds) s",
+                        es: "Inactivo — cierra en \(seconds) s",
+                        in: l)
+                ).lineLimit(1).monospacedDigit()
+                Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l)) { s.cancelAutoStop() }
             }.font(.caption).buttonStyle(HoverButton())
         }
     }
@@ -263,7 +286,7 @@ struct SubtitleOverlay: View {
     @ObservedObject var s: Session
     var body: some View {
         VStack(spacing: 5) {
-            PanelHeader(s: s, compact: true); MicChoice(s: s); CaptionAreas(s: s)
+            PanelHeader(s: s, compact: true); MicChoice(s: s); AutoStopBanner(s: s); CaptionAreas(s: s, subtitles: true)
         }
         .modifier(PanelSurface(settings: s.settings))
     }
@@ -276,14 +299,47 @@ struct Overlay: View {
         VStack(alignment: .leading, spacing: 7) {
             PanelHeader(s: s, compact: false)
             MicChoice(s: s)
-            CaptionAreas(s: s)
+            AutoStopBanner(s: s)
+            CaptionAreas(s: s, subtitles: false)
             Divider()
-            HStack(spacing: 3) {
+            HStack(spacing: 2.5) {
                 ForEach(Action.meeting, id: \.self) { a in
-                    Button(a.buttonTitle(in: l)) { s.ask(a) }.disabled(s.busy || s.changing)
+                    Button {
+                        s.ask(a)
+                    } label: {
+                        Text(a.buttonTitle(in: l)).lineLimit(1)
+                    }.disabled(s.busy || s.changing)
                         .accessibilityLabel(a.title(in: l))
                         .accessibilityHint(Shortcut.label(a, s.settings, in: l))
                 }
+                Button {
+                    s.toggleWebSearch()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "globe")
+                        Text(tr("联网", en: "Web", fr: "Web", es: "Web", in: l)).lineLimit(1)
+                    }
+                    .foregroundStyle(s.webSearch ? (s.settings.light ? Color.jade : Color.mintInk) : .primary)
+                    .padding(.horizontal, 5).frame(minHeight: 25)
+                    .background(
+                        s.webSearch ? Color.jade.opacity(s.settings.light ? 0.16 : 0.28) : Color.primary.opacity(0.055),
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6).stroke(
+                            s.webSearch ? (s.settings.light ? Color.jade.opacity(0.7) : Color.mintInk.opacity(0.75)) : .clear,
+                            lineWidth: 1)
+                    )
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(s.busy || s.changing)
+                    .accessibilityLabel(tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l))
+                    .onHover {
+                        hint = $0
+                            ? (s.webSearch
+                                ? tr("联网搜索 · 已开启（点击关闭）", en: "Web Search · On (click to turn off)", fr: "Recherche web · Activée (cliquer pour couper)", es: "Búsqueda web · Activa (clic para desactivar)", in: l)
+                                : tr("联网搜索（仅当前会议生效）", en: "Web Search (this meeting only)", fr: "Recherche web (cette réunion uniquement)", es: "Búsqueda web (solo esta reunión)", in: l))
+                            : ""
+                    }
                 Spacer(minLength: 0)
                 Divider().frame(height: 18)
                 ForEach(Action.pictures, id: \.self) { a in

@@ -103,6 +103,7 @@ struct Dashboard: View {
                 Divider()
                 VStack(spacing: 5) {
                     MicChoice(s: s)
+                    AutoStopBanner(s: s)
                     Alerts(s: s)
                 }.padding(.horizontal, 24)
                 Group {
@@ -205,7 +206,28 @@ struct Home: View {
                         isOn: $s.settings.subtitles
                     ).toggleStyle(.switch)
                     Spacer()
-                    if s.settings.mode == .listen {
+                    if s.settings.mode == .both {
+                        Toggle(
+                            tr("麦克风去回声", en: "Echo Cancellation", fr: "Annulation d'écho", es: "Cancelación de eco", in: l),
+                            isOn: $s.settings.echoCancellation
+                        ).toggleStyle(.switch)
+                            .disabled(s.active || s.changing || !EchoCanceller.available)
+                            .help(
+                                EchoCanceller.available
+                                    ? tr(
+                                        "使用 WebRTC AEC3 消除电脑外放传回麦克风的回声与降噪（外放开会时建议开启，戴耳机可关闭）。",
+                                        en: "Uses WebRTC AEC3 to cancel speaker echo bleeding into your microphone (recommended on speakers; keep off on headphones).",
+                                        fr: "Utilise WebRTC AEC3 pour supprimer l'écho des haut-parleurs dans le micro (recommandé sans casque).",
+                                        es: "Usa WebRTC AEC3 para eliminar el eco de los altavoces en el micrófono (recomendado sin auriculares).",
+                                        in: l)
+                                    : tr(
+                                        "此构建未包含 WebRTC AEC3，请运行 scripts/build-aec3.sh 后重新构建。",
+                                        en: "WebRTC AEC3 is not bundled in this build. Run scripts/build-aec3.sh and rebuild.",
+                                        fr: "WebRTC AEC3 n'est pas inclus dans cette version. Lance scripts/build-aec3.sh puis recompile.",
+                                        es: "WebRTC AEC3 no está incluido en esta compilación. Ejecuta scripts/build-aec3.sh y recompila.",
+                                        in: l)
+                            )
+                    } else if s.settings.mode == .listen {
                         Toggle(
                             tr("保存会议记录", en: "Save Meeting Record", fr: "Enregistrer la réunion", es: "Guardar registro", in: l),
                             isOn: $s.settings.saveListenHistory

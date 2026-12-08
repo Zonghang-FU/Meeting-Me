@@ -67,14 +67,14 @@ Pure **Swift, SwiftUI, and Core Audio** in a tiny **~14 MB** app bundle (models 
 
 ## 🎯 One compact panel, four awesome workflows
 
-### 01 · 🎙️ Dual-track capture & live translation
-Capture system audio and your microphone on separate tracks for online calls, or mic-only in person. Scroll the transcript and translation independently so checking an earlier point never disrupts live captions. Supports **Apple Offline, Google, DeepL, Ollama**, and **Google Live Translate**.
+### 01 · 🎙️ Dual-track capture, WebRTC AEC3 & live translation
+Capture system audio and your microphone on separate tracks for online calls, or mic-only in person. Flip on optional in-process **WebRTC AEC3 echo cancellation** when using laptop speakers — zero system audio ducking or interference with Zoom/Teams. Includes configurable **inactivity auto-stop** (silent in Stealth Mode) and independent scrolling for **Apple Offline, Google, DeepL, Ollama**, and **Google Live Translate**.
 
 ### 02 · 🎬 Watching a talk or foreign stream? Flip on Captions Mode
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Standalone bilingual captions"></p>
 
-Capture system audio only in a sleek floating caption bar. Tweak font size, line count, opacity, and dark/light theme on the fly.
+Capture system audio only in a sleek floating caption bar, with its own **independent font size**, line count, opacity, dark/light theme, and an optional **no-save Live Translate mode** when you just want live subtitles without cluttering your meeting history.
 
 ### 03 · 🤖 An AI assistant that actually follows the whole conversation
 Drop in your agenda, resume, or project docs before the call. Every question includes timestamped turns and transcript revisions so follow-ups keep earlier constraints intact:
@@ -82,12 +82,13 @@ Drop in your agenda, resume, or project docs before the call. Every question inc
 - **Question:** Pinpoints the exact unanswered question and all its constraints.
 - **Answer:** Drafts a spoken-ready reply grounded in your own notes.
 - **Recap & Follow-up:** Zoned out for a minute? Catch up instantly and get 3 sharp follow-up questions.
-- **Screenshot & Region Capture:** Snap the full display or drag a region — renders crisp Markdown, syntax-highlighted code blocks, and one-click copy!
+- **Screenshot & Region Capture:** Snap the full display or drag a region — renders crisp Markdown, proportional code blocks, and one-click copy!
+- **Per-Meeting Web Search (`🌐 Web`):** Temporarily enable live web search for the current call using **DeepSeek** or **Gemini** official search tools — automatically switches to a search-capable model and resets when the meeting ends.
 
-Edit every preset in **Settings → Prompts**, and switch freely between **Gemini, Groq, DeepSeek**, and any **OpenAI-compatible endpoint (including local Ollama)** with automatic model fallback.
+Edit every preset in **Settings → Prompts**, select **multiple models per provider**, and switch freely between **Gemini, Groq, DeepSeek**, and any **OpenAI-compatible endpoint (including local Ollama)** with automatic model fallback.
 
-### 04 · 📂 Already have a recording? Drop it in for instant transcripts & notes
-Import local audio or video from **History**, click anywhere on the waveform to jump right to that moment, and export timestamped TXT files. Automatic post-meeting summaries use only the raw transcript — your private Q&A and background notes never leak into the summary.
+### 04 · 📂 Synced lyrics-style playback, batch management & clean storage
+Browse past meetings or import local audio/video from **History**. Enjoy **music-player-style synced transcript playback** (single-click to seek, double-click to play, smart auto-scroll), aligned waveform & scrub bar, **batch delete**, and separated `Settings/` & `Meetings/` folders. Automatic post-meeting summaries use only the raw transcript — your private Q&A and background notes never leak into the summary.
 
 ---
 
@@ -97,7 +98,7 @@ Requires **macOS 26.4+** on **Apple Silicon**.
 
 ### Option 1 · Download Prebuilt App (No Xcode needed)
 
-1. Download `Meeting-Me-v1.4-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v1.6-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `Applications`.
 3. Since this free open-source build is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS blocks the first launch, run once in Terminal:
 

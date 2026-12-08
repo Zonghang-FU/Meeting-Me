@@ -79,6 +79,31 @@ struct Preferences: View {
                             es: "Actualiza de inmediato la interfaz, los prompts predeterminados sin personalizar y el idioma de respuesta de la IA.",
                             in: l)).font(.caption).foregroundStyle(.secondary)
                     }
+                    Section(tr("自动结束", en: "Auto-Stop", fr: "Arrêt automatique", es: "Cierre automático", in: l)) {
+                        Toggle(
+                            tr("长时间无转录和操作时自动结束会议", en: "Auto-end meeting after inactivity", fr: "Terminer automatiquement après inactivité", es: "Finalizar reunión automáticamente por inactividad", in: l),
+                            isOn: Binding(
+                                get: { s.settings.autoStopMinutes > 0 },
+                                set: { s.settings.autoStopMinutes = $0 ? 5 : 0 }
+                            )
+                        )
+                        if s.settings.autoStopMinutes > 0 {
+                            Stepper(
+                                tr(
+                                    "无活动 \(s.settings.autoStopMinutes) 分钟后开始 1 分钟倒计时",
+                                    en: "Start 1-min countdown after \(s.settings.autoStopMinutes) min of inactivity",
+                                    fr: "Compte à rebours d'1 min après \(s.settings.autoStopMinutes) min d'inactivité",
+                                    es: "Cuenta regresiva de 1 min tras \(s.settings.autoStopMinutes) min sin actividad",
+                                    in: l),
+                                value: $s.settings.autoStopMinutes, in: 1...60)
+                        }
+                        Text(tr(
+                            "倒计时期间可随时取消并重置计时；隐身模式下自动结束后静默保存，不会弹出主窗口。",
+                            en: "You can cancel and reset the timer during the countdown. In Stealth Mode, auto-stop saves silently without popping up the main window.",
+                            fr: "Tu peux annuler et réinitialiser pendant le compte à rebours. En mode discret, l'arrêt automatique enregistre sans ouvrir la fenêtre principale.",
+                            es: "Puedes cancelar y reiniciar durante la cuenta regresiva. En modo oculto, el cierre automático guarda en silencio sin abrir la ventana principal.",
+                            in: l)).font(.caption).foregroundStyle(.secondary)
+                    }
                     Section(tr("会议记录", en: "Meeting History", fr: "Historique des réunions", es: "Historial de reuniones", in: l)) {
                         Toggle(tr("删除记录时将会议文件夹一起移到废纸篓", en: "Move meeting folder to Trash when deleting a record", fr: "Déplacer le dossier dans la Corbeille lors de la suppression", es: "Mover la carpeta de la reunión a la Papelera al eliminar", in: l), isOn: $s.settings.trashMeetingFiles)
                         Text(tr(
@@ -483,15 +508,32 @@ struct ModelSettings: View {
     @ObservedObject var s: Session
     @State private var lists = [Provider: [String]]()
     @State private var message = ""
+    @State private var pickingProvider: Provider?
+    @State private var fetching: Provider?
+    private func fetchModels(for p: Provider) async {
+        let lang = s.lang
+        fetching = p
+        defer { if fetching == p { fetching = nil } }
+        do {
+            let ids = try await Models.list(p, s.settings)
+            lists[p] = ids
+            message = tr(
+                "\(p.title(in: lang)) 返回 \(ids.count) 个模型，可单选或多选。",
+                en: "\(p.title(in: lang)) returned \(ids.count) models. Select one or more.",
+                fr: "\(p.title(in: lang)) a renvoyé \(ids.count) modèles. Sélectionne un ou plusieurs.",
+                es: "\(p.title(in: lang)) devolvió \(ids.count) modelos. Elige uno o varios.",
+                in: lang)
+        } catch { message = error.localizedDescription }
+    }
     var body: some View {
         let l = s.lang
         Form {
             Section(tr("按从上到下的顺序尝试已启用模型", en: "Enabled models are tried from top to bottom", fr: "Les modèles activés sont essayés dans l'ordre", es: "Los modelos activados se prueban de arriba abajo", in: l)) {
                 Text(tr(
-                    "请求失败或没有内容时，完整资料会发送给下一个启用的模型。截图需要支持图片的模型。",
-                    en: "If a request fails or returns empty, the full context is sent to the next enabled model. Screenshots require a vision-capable model.",
-                    fr: "En cas d'échec ou de réponse vide, le contexte complet passe au modèle activé suivant. Les captures nécessitent un modèle vision.",
-                    es: "Si una solicitud falla o viene vacía, el contexto completo pasa al siguiente modelo activado. Las capturas requieren un modelo con visión.",
+                    "请求失败或没有内容时，完整资料会发送给下一个启用的模型。截图需要支持图片的模型。每个供应商可多选多个模型。",
+                    en: "If a request fails or returns empty, the full context is sent to the next enabled model. Screenshots require a vision-capable model. You can select multiple models per provider.",
+                    fr: "En cas d'échec ou de réponse vide, le contexte complet passe au modèle activé suivant. Les captures nécessitent un modèle vision. Tu peux choisir plusieurs modèles par fournisseur.",
+                    es: "Si una solicitud falla o viene vacía, el contexto completo pasa al siguiente modelo activado. Las capturas requieren un modelo con visión. Puedes elegir varios modelos por proveedor.",
                     in: l))
                 TextField(tr("OpenAI 兼容地址（含 /v1）", en: "OpenAI-Compatible Base URL (including /v1)", fr: "URL compatible OpenAI (avec /v1)", es: "URL compatible con OpenAI (incluyendo /v1)", in: l), text: $s.settings.endpoint)
                 Toggle(tr("结束后自动请求会议总结", en: "Automatically summarize when a meeting ends", fr: "Générer un compte rendu automatiquement à la fin", es: "Generar resumen automáticamente al finalizar", in: l), isOn: $s.settings.autoSummary)
@@ -508,29 +550,17 @@ struct ModelSettings: View {
                     }
                     HStack {
                         TextField(tr("模型 ID", en: "Model ID", fr: "ID du modèle", es: "ID del modelo", in: l), text: $route.model)
-                        Button(tr("获取模型", en: "Fetch", fr: "Lister", es: "Obtener", in: l)) {
+                        Button(
+                            fetching == route.provider
+                                ? tr("获取中…", en: "Fetching...", fr: "Chargement…", es: "Obteniendo…", in: l)
+                                : tr("获取模型", en: "Fetch", fr: "Lister", es: "Obtener", in: l)
+                        ) {
                             let p = route.provider
-                            let lang = s.lang
-                            Task {
-                                do {
-                                    let ids = try await Models.list(p, s.settings)
-                                    lists[p] = ids
-                                    message = tr(
-                                        "\(p.title(in: lang)) 返回 \(ids.count) 个模型，请从列表选择。",
-                                        en: "\(p.title(in: lang)) returned \(ids.count) models. Choose from the menu.",
-                                        fr: "\(p.title(in: lang)) a renvoyé \(ids.count) modèles. Choisis dans le menu.",
-                                        es: "\(p.title(in: lang)) devolvió \(ids.count) modelos. Elige en el menú.",
-                                        in: lang)
-                                } catch { message = error.localizedDescription }
-                            }
-                        }
-                        Menu(tr("选择模型", en: "Select Model", fr: "Choisir", es: "Elegir", in: l)) {
-                            ForEach(lists[route.provider] ?? [], id: \.self) { id in
-                                Button(id) {
-                                    route.model = id; route.enabled = true
-                                }
-                            }
-                        }.disabled(lists[route.provider]?.isEmpty != false).frame(width: 120)
+                            Task { await fetchModels(for: p) }
+                        }.disabled(fetching == route.provider)
+                        Button(tr("选择模型", en: "Select Models", fr: "Choisir", es: "Elegir", in: l)) {
+                            pickingProvider = route.provider
+                        }.frame(minWidth: 96)
                     }
                 }
             }
@@ -540,12 +570,123 @@ struct ModelSettings: View {
                 }
             }
         }.formStyle(.grouped)
+            .sheet(item: $pickingProvider) { provider in
+                ModelPickerSheet(
+                    s: s,
+                    provider: provider,
+                    models: Binding(get: { lists[provider] ?? [] }, set: { lists[provider] = $0 })
+                )
+            }
     }
     func move(_ route: ModelRoute, _ delta: Int) {
         guard let i = s.settings.routes.firstIndex(of: route), s.settings.routes.indices.contains(i + delta) else {
             return
         }
         s.settings.routes.swapAt(i, i + delta)
+    }
+}
+extension Provider: Identifiable { var id: String { rawValue } }
+private struct ModelPickerSheet: View {
+    @ObservedObject var s: Session
+    let provider: Provider
+    @Binding var models: [String]
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var loading = false
+    @State private var error = ""
+
+    private var filtered: [String] {
+        let q = query.clean.lowercased()
+        guard !q.isEmpty else { return models }
+        return models.filter { $0.lowercased().contains(q) }
+    }
+
+    private func load() async {
+        loading = true; error = ""
+        defer { loading = false }
+        do {
+            models = try await Models.list(provider, s.settings)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        let l = s.lang
+        let selected = s.settings.selectedModels(for: provider)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(provider.title(in: l) + " · " + tr("选择模型", en: "Select Models", fr: "Choisir des modèles", es: "Elegir modelos", in: l))
+                        .font(.headline)
+                    Text(
+                        tr(
+                            "可勾选一个或多个模型，将自动加入启用列表（已选 \(selected.count) 个）",
+                            en: "Check one or more models to add them to your enabled list (\(selected.count) selected)",
+                            fr: "Coche un ou plusieurs modèles à activer (\(selected.count) sélectionné(s))",
+                            es: "Marca uno o varios modelos para activarlos (\(selected.count) seleccionado(s))",
+                            in: l)
+                    ).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(tr("刷新", en: "Refresh", fr: "Actualiser", es: "Actualizar", in: l)) {
+                    Task { await load() }
+                }.disabled(loading)
+            }
+            TextField(tr("搜索模型 ID…", en: "Filter model IDs...", fr: "Filtrer les modèles…", es: "Filtrar modelos…", in: l), text: $query)
+                .textFieldStyle(.roundedBorder)
+            if !error.isEmpty {
+                Text(error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
+            }
+            if loading && models.isEmpty {
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text(tr("正在获取可用模型…", en: "Fetching available models...", fr: "Récupération des modèles…", es: "Obteniendo modelos…", in: l))
+                        .font(.callout).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filtered.isEmpty {
+                Text(
+                    models.isEmpty
+                        ? tr("暂无可用模型，请检查密钥与地址后点「刷新」。", en: "No models loaded. Check your API key and URL, then click Refresh.", fr: "Aucun modèle chargé. Vérifie la clé API et clique sur Actualiser.", es: "No hay modelos cargados. Revisa la clave y pulsa Actualizar.", in: l)
+                        : tr("没有匹配的模型", en: "No matching models", fr: "Aucun modèle correspondant", es: "Sin modelos coincidentes", in: l)
+                ).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(filtered, id: \.self) { id in
+                            let checked = selected.contains(id)
+                            Button {
+                                s.settings.toggleModel(id, for: provider)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: checked ? "checkmark.square.fill" : "square")
+                                        .foregroundStyle(checked ? Color.jade : .secondary)
+                                    Text(id).font(.system(.body, design: .monospaced)).lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(
+                                    checked ? Color.jade.opacity(0.10) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 8)
+                                )
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button(tr("完成", en: "Done", fr: "Terminer", es: "Listo", in: l)) {
+                    dismiss()
+                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(18)
+        .frame(width: 460, height: 460)
+        .task {
+            if models.isEmpty { await load() }
+        }
     }
 }
 struct PromptSettings: View {
@@ -863,7 +1004,8 @@ struct PanelControls: View {
         Slider(value: $s.settings.opacity, in: 0...1) {
             Text(tr("背景不透明度 \(Int(s.settings.opacity*100))%", en: "Background Opacity \(Int(s.settings.opacity*100))%", fr: "Opacité du fond \(Int(s.settings.opacity*100)) %", es: "Opacidad de fondo \(Int(s.settings.opacity*100)) %", in: l))
         }
-        Stepper(tr("字号 \(Int(s.settings.fontSize))", en: "Font Size \(Int(s.settings.fontSize))", fr: "Taille du texte \(Int(s.settings.fontSize))", es: "Tamaño de fuente \(Int(s.settings.fontSize))", in: l), value: $s.settings.fontSize, in: 12...24)
+        Stepper(tr("会议模式字号 \(Int(s.settings.fontSize))", en: "Meeting Font Size \(Int(s.settings.fontSize))", fr: "Texte (réunion) \(Int(s.settings.fontSize))", es: "Fuente (reunión) \(Int(s.settings.fontSize))", in: l), value: $s.settings.fontSize, in: 12...24)
+        Stepper(tr("字幕模式字号 \(Int(s.settings.subtitleFontSize))", en: "Captions Font Size \(Int(s.settings.subtitleFontSize))", fr: "Texte (sous-titres) \(Int(s.settings.subtitleFontSize))", es: "Fuente (subtítulos) \(Int(s.settings.subtitleFontSize))", in: l), value: $s.settings.subtitleFontSize, in: 12...36)
         Stepper(tr("转录显示 \(s.settings.lines) 行", en: "Transcript Lines \(s.settings.lines)", fr: "Lignes de transcription \(s.settings.lines)", es: "Líneas de transcripción \(s.settings.lines)", in: l), value: $s.settings.lines, in: 0...12)
         Stepper(tr("译文显示 \(s.settings.translatedLines) 行", en: "Translation Lines \(s.settings.translatedLines)", fr: "Lignes de traduction \(s.settings.translatedLines)", es: "Líneas de traducción \(s.settings.translatedLines)", in: l), value: $s.settings.translatedLines, in: 0...12)
     }

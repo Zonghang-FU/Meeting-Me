@@ -45,6 +45,9 @@ struct RichAnswer: View {
     let text: String
     var size: Double = 15
     var lang: AppLanguage = L10n.current
+    static func codeFontSize(for size: Double) -> Double {
+        max(10, (size * 0.82).rounded())
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(Block.parse(text).enumerated()), id: \.offset) { _, block in
@@ -55,7 +58,9 @@ struct RichAnswer: View {
                             CopyButton(text: block.text, lang: lang)
                         }
                         Divider()
-                        Text(verbatim: block.text).font(.system(size: size - 1, design: .monospaced)).lineSpacing(3)
+                        Text(verbatim: block.text)
+                            .font(.system(size: Self.codeFontSize(for: size), design: .monospaced))
+                            .lineSpacing(2)
                             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(
                                 horizontal: false, vertical: true
                             ).textSelection(.enabled)

@@ -3,6 +3,48 @@ import AppKit
 import Combine
 import ScreenCaptureKit
 
+struct InactivityAutoStop {
+    static let countdownSeconds = 60.0
+    private(set) var lastActivity: Double = 0
+    private(set) var deadline: Double?
+
+    mutating func start(at now: Double) {
+        lastActivity = now
+        deadline = nil
+    }
+
+    mutating func noteActivity(at now: Double) {
+        lastActivity = now
+        deadline = nil
+    }
+
+    mutating func evaluate(at now: Double, timeoutMinutes: Int, busy: Bool) -> (remaining: Int?, shouldStop: Bool) {
+        guard timeoutMinutes > 0 else {
+            deadline = nil
+            return (nil, false)
+        }
+        if busy {
+            lastActivity = now
+            deadline = nil
+            return (nil, false)
+        }
+        let idleLimit = Double(timeoutMinutes) * 60.0
+        if let end = deadline {
+            let left = end - now
+            if left <= 0 {
+                deadline = nil
+                return (nil, true)
+            }
+            return (max(1, Int(ceil(left))), false)
+        }
+        if now - lastActivity >= idleLimit {
+            deadline = now + Self.countdownSeconds
+            return (Int(Self.countdownSeconds), false)
+        }
+        return (nil, false)
+    }
+}
+
 enum Page: Hashable { case home, settings, history }
 @MainActor final class Session: ObservableObject {
     @Published var settings = Settings() {
@@ -27,6 +69,7 @@ enum Page: Hashable { case home, settings, history }
             if settings.minimumPanelWidth != oldValue.minimumPanelWidth || settings.lines != oldValue.lines
                 || settings.translatedLines != oldValue.translatedLines
                 || settings.fontSize != oldValue.fontSize
+                || settings.subtitleFontSize != oldValue.subtitleFontSize
                 || settings.windowTranslation != oldValue.windowTranslation
                 || settings.translator != oldValue.translator
             {
@@ -40,6 +83,9 @@ enum Page: Hashable { case home, settings, history }
             }
             if settings.translationVisible != oldValue.translationVisible && recording && !changing {
                 configureTranslation(resuming: true)
+            }
+            if settings.autoStopMinutes != oldValue.autoStopMinutes && recording {
+                noteActivity()
             }
             if active && !changing && (settings.mic != oldValue.mic || settings.directMic != oldValue.directMic) {
                 directMic = settings.directMic; restart(.mic)
@@ -64,6 +110,7 @@ enum Page: Hashable { case home, settings, history }
     @Published var translating = [Source: Line]() { didSet { targetCache = nil } }
     @Published var collapsed = false { didSet { windows?.sizePanels() } }
     @Published var passThrough = false
+    @Published var webSearch = false
     @Published var detail = false
     @Published var banner = ""
     let preparation = ModelPreparation()
@@ -132,6 +179,49 @@ enum Page: Hashable { case home, settings, history }
     @Published private(set) var offerMicSwitch = false {
         didSet { if oldValue != offerMicSwitch { windows?.sizePanels() } }
     }
+    @Published private(set) var autoStopRemaining: Int? {
+        didSet { if (oldValue == nil) != (autoStopRemaining == nil) { windows?.sizePanels() } }
+    }
+    private var autoStop = InactivityAutoStop()
+    func noteActivity() {
+        guard recording else { return }
+        autoStop.noteActivity(at: ProcessInfo.processInfo.systemUptime)
+        if autoStopRemaining != nil { autoStopRemaining = nil }
+    }
+    func cancelAutoStop() {
+        noteActivity()
+    }
+    func toggleWebSearch() {
+        guard recording else { return }
+        noteActivity()
+        if webSearch {
+            webSearch = false
+            return
+        }
+        guard let target = settings.webSearchPreferredRoute else {
+            let l = lang
+            replies.append(
+                Reply(
+                    question: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l),
+                    answer: tr(
+                        "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。",
+                        en: "No web-search model is configured. Please enable a DeepSeek or Gemini model in Settings → Models.",
+                        fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.",
+                        es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.",
+                        in: l),
+                    model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                )
+            )
+            return
+        }
+        if settings.selectedRoute != target.id {
+            settings.preferredRoute = target.id
+            flash(
+                tr("联网搜索已切换至 ", en: "Web search switched to ", fr: "Recherche web basculée sur ", es: "Búsqueda web cambiada a ", in: lang)
+                    + target.provider.title(in: lang) + " · " + target.model)
+        }
+        webSearch = true
+    }
     private var dismissedSilence = false
     private var zeroSince: Double?
     func keepMicrophone() {
@@ -177,7 +267,9 @@ enum Page: Hashable { case home, settings, history }
         return timeline.filter { !Mode.allBothMicSpeakers.contains($0.speaker) }
     }
     @Published var replies = [Reply]()
-    @Published var question = ""
+    @Published var question = "" {
+        didSet { if recording && question != oldValue && !question.isEmpty { noteActivity() } }
+    }
     @Published var progress = ""
     @Published var notices = [String]()
     weak var windows: Windows?
@@ -289,7 +381,7 @@ enum Page: Hashable { case home, settings, history }
     }
     func open(_ m: Meeting) {
         guard !active, !changing else { return }
-        cancelQuestion(); savingCurrentMeeting = true; meeting = m; question = ""
+        cancelQuestion(); savingCurrentMeeting = true; webSearch = false; meeting = m; question = ""
         lines = Store.transcript(m); translations = ordered(Store.rows(Line.self, "translations", m))
         replies = Store.rows(Reply.self, "answers", m); pending = [:]; translating = [:]; page = .history;
         detail = true
@@ -311,7 +403,11 @@ enum Page: Hashable { case home, settings, history }
             } catch { warn(url.lastPathComponent + " · " + error.localizedDescription) }
         }
     }
-    func saveCurrent() { guard savingCurrentMeeting, let m = meeting else { return }; persist { try Store.save(m) } }
+    func saveCurrent() {
+        if recording { noteActivity() }
+        guard savingCurrentMeeting, let m = meeting else { return }
+        persist { try Store.save(m) }
+    }
     func start(test: Bool) async {
         guard managingModel == nil else {
             warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: lang))
@@ -340,6 +436,7 @@ enum Page: Hashable { case home, settings, history }
         let token = UUID(); generation = token
         if !test {
             lastCheckpoint = -1; previousDraft = []
+            autoStop.start(at: origin); autoStopRemaining = nil; webSearch = false
             let shouldSave = s.shouldSaveCurrentMeeting
             savingCurrentMeeting = shouldSave
             if shouldSave {
@@ -361,10 +458,31 @@ enum Page: Hashable { case home, settings, history }
             directMic = s.directMic
             useAlternate = s.useScreenAudio && s.output.isEmpty
             // Allocate both recordings before opening either device.
+            let echoCanceller: EchoCanceller? =
+                (s.mode == .both && s.echoCancellation && EchoCanceller.available)
+                ? EchoCanceller(enableNoiseSuppression: true)
+                : nil
             for src in s.mode.sources.reversed() {
                 let (stream, input) = AsyncStream<Frame>.makeStream()
+                let transform: ((Data, Double) -> Data)?
+                let flush: ((Double) -> Data)?
+                if let echoCanceller {
+                    if src == .system {
+                        transform = { data, time in
+                            echoCanceller.feedRender(data, endTime: time)
+                            return data
+                        }
+                        flush = nil
+                    } else {
+                        transform = { data, time in echoCanceller.processCapture(data, endTime: time) }
+                        flush = { time in echoCanceller.flushCapture(endTime: time) }
+                    }
+                } else {
+                    transform = nil; flush = nil
+                }
                 let pipe = try AudioPipe(
                     url: (test || !savingCurrentMeeting) ? nil : m.audio(src), origin: origin,
+                    transform: transform, flush: flush,
                     deliver: { data, end in
                         input.yield(Frame(data: data, end: end))
                     }, error: { [weak self] text in Task { @MainActor in self?.warn(src.label + " · " + text) } })
@@ -537,6 +655,15 @@ enum Page: Hashable { case home, settings, history }
             }
         }
         for caption in captions.values { caption.tick() }
+        if recording && !changing {
+            let check = autoStop.evaluate(
+                at: ProcessInfo.processInfo.systemUptime, timeoutMinutes: settings.autoStopMinutes, busy: busy)
+            if autoStopRemaining != check.remaining { autoStopRemaining = check.remaining }
+            if check.shouldStop {
+                Task { await self.stop(autoStopped: true) }
+                return
+            }
+        }
         for src in Array(devices.keys) where !probing.contains(src) && !switching.contains(src) {
             let token = generation, uid = src == .mic ? settings.mic : settings.output
             probing.insert(src)
@@ -600,6 +727,7 @@ enum Page: Hashable { case home, settings, history }
             partial: !final)
         pending[src] = final || line.text.isEmpty ? nil : line
         guard !line.text.isEmpty else { return }
+        noteActivity()
         if final {
             lines.append(line)
             if savingCurrentMeeting { persist { try Store.append(line, "transcript", m) } }
@@ -617,6 +745,7 @@ enum Page: Hashable { case home, settings, history }
     }
     private func caption(_ src: Source, _ text: String, _ time: Double, _ final: Bool) {
         guard let m = meeting, !text.clean.isEmpty else { return }
+        noteActivity()
         let line = Line(
             id: translating[src]?.id ?? UUID(), time: time,
             speaker: src == .mic ? L10n.micTranslationSpeaker(in: lang) : L10n.systemTranslationSpeaker(in: lang),
@@ -627,12 +756,13 @@ enum Page: Hashable { case home, settings, history }
             if savingCurrentMeeting { persist { try Store.append(line, "translations", m) } }
         }
     }
-    func stop() async {
+    func stop(autoStopped: Bool = false) async {
         guard active, !changing else { return }
-        changing = true; await shutdown(); changing = false
+        changing = true; await shutdown(autoStopped: autoStopped); changing = false
     }
-    private func shutdown() async {
+    private func shutdown(autoStopped: Bool = false) async {
         let wasRecording = recording, wasSaved = savingCurrentMeeting, end = Date()
+        autoStopRemaining = nil; webSearch = false
         windows?.closePanelMenu()
         resetSilencePrompt()
         windows?.setPassThrough(false); windows?.cancelSelection()
@@ -673,7 +803,7 @@ enum Page: Hashable { case home, settings, history }
                     }
                 }
                 refresh(); page = .history; detail = true
-                windows?.finishedMeeting()
+                windows?.finishedMeeting(autoStopped: autoStopped)
                 if settings.autoSummary && !lines.isEmpty
                     && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
                 {
@@ -685,7 +815,7 @@ enum Page: Hashable { case home, settings, history }
                 pending = [:]; translating = [:]; question = ""
                 savingCurrentMeeting = true
                 page = .home; detail = false
-                windows?.finishedMeeting()
+                windows?.finishedMeeting(autoStopped: autoStopped)
             }
         }
     }
@@ -697,8 +827,31 @@ enum Page: Hashable { case home, settings, history }
         guard let m = meeting, !busy else { return }
         let text = action == .chat ? question.clean : ""
         if action == .chat && text.isEmpty { return }
+        noteActivity()
         let title = text.isEmpty ? action.title(in: lang) : text
-        let s = settings.prioritized, snapshot = timeline, history = replies, token = UUID(), now = Date()
+        let useWebSearch = webSearch && action != .summary
+        if useWebSearch {
+            guard let preferred = settings.webSearchPreferredRoute else {
+                let l = lang
+                replies.append(
+                    Reply(
+                        question: title,
+                        answer: tr(
+                            "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。",
+                            en: "No web-search model is configured. Please enable a DeepSeek or Gemini model in Settings → Models.",
+                            fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.",
+                            es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.",
+                            in: l),
+                        model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                    )
+                )
+                return
+            }
+            if settings.selectedRoute != preferred.id {
+                settings.preferredRoute = preferred.id
+            }
+        }
+        let s = settings.prioritized(webSearch: useWebSearch), snapshot = timeline, history = replies, token = UUID(), now = Date()
         guard (action == .region) == (selection != nil) else { return }
         let display = windows?.panelDisplay ?? CGMainDisplayID()
         requestID = token
@@ -722,14 +875,17 @@ enum Page: Hashable { case home, settings, history }
                 }
                 try Task.checkCancellation()
                 guard requestID == token, meeting?.id == m.id else { return }
-                let (answer, model) = try await Models.answer(s, prompt, jpeg) { status in
+                let (answer, model) = try await Models.answer(s, prompt, jpeg, webSearch: useWebSearch) { status in
                     if self.requestID == token {
                         self.progress = status; if L10n.isSwitchMessage(status) { self.flash(status) }
                     }
                 }
                 guard requestID == token, meeting?.id == m.id else { return }
+                let modelLabel = useWebSearch
+                    ? model + " · " + tr("联网", en: "Web", fr: "Web", es: "Web", in: lang)
+                    : model
                 var reply = Reply(
-                    question: title, answer: answer, model: model, turn: prompt.turn, isSummary: action == .summary)
+                    question: title, answer: answer, model: modelLabel, turn: prompt.turn, isSummary: action == .summary)
                 if savingCurrentMeeting, let jpeg {
                     let file = reply.id.uuidString + ".jpg"
                     try jpeg.write(to: m.folder.appendingPathComponent(file), options: .atomic)
@@ -748,7 +904,26 @@ enum Page: Hashable { case home, settings, history }
                         refresh()
                     }
                 }
-            } catch { if requestID == token { warn(error.localizedDescription) } }
+            } catch {
+                if requestID == token {
+                    if useWebSearch {
+                        let l = lang
+                        replies.append(
+                            Reply(
+                                question: title,
+                                answer: tr(
+                                    "联网搜索失败：\n",
+                                    en: "Web search failed:\n",
+                                    fr: "Échec de la recherche web :\n",
+                                    es: "Error en la búsqueda web:\n",
+                                    in: l) + error.localizedDescription,
+                                model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                            )
+                        )
+                    }
+                    warn(error.localizedDescription)
+                }
+            }
         }
     }
 }
