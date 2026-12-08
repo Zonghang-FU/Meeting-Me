@@ -102,7 +102,7 @@ enum Translate {
             let messages = [["role": "system", "content": instruction], ["role": "user", "content": text]]
             let json = try await HTTP.json(
                 s.ollama + "/api/chat",
-                ["model": s.translationModel, "messages": messages, "stream": false, "think": false], timeout: 5)
+                ["model": s.translationModel, "messages": messages, "stream": false, "think": false], timeout: 15)
             return try nonempty((json["message"] as? JSON)?["content"] as? String)
         default: throw Failure(tr("未选择文本翻译服务", en: "No text translation service selected", fr: "Aucun service de traduction texte sélectionné", es: "No se seleccionó servicio de traducción de texto", in: s.resolvedLanguage))
         }

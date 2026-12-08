@@ -70,7 +70,7 @@ struct Prompt {
         func render(_ line: Line) -> String {
             let ms = Int(max(0, line.time) * 1000) % 1000
             return
-                "[\(clockText(line.time)).\(String(format:"%03d",ms))] \(line.speaker)\(line.partial ? partialTag : "")  \(line.text)"
+                "[\(clockText(line.time)).\(String(format:"%03d",ms))] \(SpeakerLabel.display(line.speaker))\(line.partial ? partialTag : "")  \(line.text)"
         }
         let targetLang = settings.effectiveReplyLanguage
         if action == .summary {

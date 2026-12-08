@@ -1126,4 +1126,200 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertNotNil(parsed)
         XCTAssertNil(parsed?.zipAssetURL)
     }
+    func testSpeakerLabelDisplayStripsCaptureSourceInExportAndLLMOnly() throws {
+        XCTAssertEqual(SpeakerLabel.display("对方 · 系统"), "对方")
+        XCTAssertEqual(SpeakerLabel.display("我 · 麦克风"), "我")
+        XCTAssertEqual(SpeakerLabel.display("现场 · 麦克风"), "现场")
+        XCTAssertEqual(SpeakerLabel.display("Other · System"), "Other")
+        XCTAssertEqual(SpeakerLabel.display("Me · Mic"), "Me")
+        XCTAssertEqual(SpeakerLabel.display("Interlocuteur · Système"), "Interlocuteur")
+        XCTAssertEqual(SpeakerLabel.display("对方"), "对方")
+
+        // Stored raw speaker format stays intact for backward compatibility.
+        XCTAssertEqual(Mode.both.speaker(.system, in: .zh), "对方 · 系统")
+        XCTAssertEqual(Mode.both.speaker(.mic, in: .zh), "我 · 麦克风")
+
+        // Export strips " · 系统" / " · 麦克风".
+        let lines = [
+            Line(time: 1.0, speaker: "对方 · 系统", text: "Hello there."),
+            Line(time: 3.5, speaker: "我 · 麦克风", text: "Hi, let's begin."),
+        ]
+        let exported = TranscriptExport.text(lines)
+        XCTAssertTrue(exported.contains("] 对方  Hello there."))
+        XCTAssertTrue(exported.contains("] 我  Hi, let's begin."))
+        XCTAssertFalse(exported.contains("· 系统"))
+        XCTAssertFalse(exported.contains("· 麦克风"))
+
+        // LLM prompt strips " · 系统" / " · 麦克风" as well.
+        var s = Settings()
+        s.uiLanguage = .zh
+        let prompt = try Prompt(.chat, settings: s, meeting: Meeting(title: "Sync"), lines: lines, history: [], question: "总结一下")
+        XCTAssertTrue(prompt.user.contains("对方  Hello there."))
+        XCTAssertTrue(prompt.user.contains("我  Hi, let's begin."))
+        XCTAssertFalse(prompt.user.contains("· 系统"))
+        XCTAssertFalse(prompt.user.contains("· 麦克风"))
+    }
+    func testLocalTranslationSentenceStitcherHandlesPunctuationAbbreviationsAndShortMerges() {
+        // Abbreviations in EN & FR plus versions/decimals do not split sentences.
+        let s1 = TranslationSentenceStitcher.splitSentences(
+            "So in v2.0, Dr. Chen said we hit 120ms p99. Can we also test e.g. Redis?"
+        )
+        XCTAssertEqual(s1, [
+            "So in v2.0, Dr. Chen said we hit 120ms p99.",
+            "Can we also test e.g. Redis?",
+        ])
+
+        let fr = TranslationSentenceStitcher.splitSentences(
+            "Bonjour M. Dupont et Mme. Martin ! Pouvez-vous vérifier la latence ?"
+        )
+        XCTAssertEqual(fr, [
+            "Bonjour M. Dupont et Mme. Martin !",
+            "Pouvez-vous vérifier la latence ?",
+        ])
+        XCTAssertEqual(
+            TranslationSentenceStitcher.join("On a déjà", "vérifié la latence."),
+            "On a déjà vérifié la latence."
+        )
+
+        // Chinese terminators (。！？): longer sentences split cleanly, very short segments (<20 chars) glue together.
+        let zhLong = TranslationSentenceStitcher.splitSentences(
+            "今天我们重点讨论一下微服务架构下的故障切换方案。明天上午十点之前能完成所有压测并上线吗？"
+        )
+        XCTAssertEqual(zhLong.count, 2)
+        XCTAssertTrue(zhLong[0].hasSuffix("。"))
+        XCTAssertTrue(zhLong[1].hasSuffix("？"))
+
+        let shortGlued = TranslationSentenceStitcher.splitSentences("Wait... Okay. Let's move on to Q4 pricing.")
+        XCTAssertEqual(shortGlued, ["Wait... Okay. Let's move on to Q4 pricing."])
+
+        let newlineNormalized = TranslationSentenceStitcher.splitSentences("Today we review the new local architecture\nwithout any period yet")
+        XCTAssertEqual(newlineNormalized, ["Today we review the new local architecture without any period yet"])
+
+        // Streaming state machine: mid-sentence chunk stays partial, then commits as one complete sentence on `.` / `?` / `!`.
+        var stitcher = TranslationSentenceStitcher()
+        let out1 = stitcher.ingest(Line(time: 1.0, speaker: "对方 · 系统", text: "When we deploy v2.0 to production,", partial: false))
+        XCTAssertEqual(out1.count, 1)
+        XCTAssertTrue(out1[0].partial)
+        XCTAssertTrue(stitcher.hasOpenSentence)
+
+        // Live partial update stitches onto the open prefix.
+        let out2 = stitcher.ingest(Line(time: 2.0, speaker: "对方 · 系统", text: "failover stays under", partial: true))
+        XCTAssertEqual(out2.count, 1)
+        XCTAssertTrue(out2[0].partial)
+        XCTAssertEqual(out2[0].text, "When we deploy v2.0 to production, failover stays under")
+
+        // Final chunk finishes sentence 1 and leaves trailing incomplete clause open for sentence 2.
+        let out3 = stitcher.ingest(Line(time: 2.5, speaker: "对方 · 系统", text: "failover stays under 120ms! What about retries", partial: false))
+        XCTAssertEqual(out3.count, 2)
+        XCTAssertFalse(out3[0].partial)
+        XCTAssertEqual(out3[0].text, "When we deploy v2.0 to production, failover stays under 120ms!")
+        XCTAssertTrue(out3[1].partial)
+        XCTAssertEqual(out3[1].text, "What about retries")
+
+        // Flush commits any unpunctuated trailing utterance cleanly.
+        let flushed = stitcher.flush()
+        XCTAssertEqual(flushed?.text, "What about retries")
+        XCTAssertEqual(flushed?.partial, false)
+        XCTAssertFalse(stitcher.hasOpenSentence)
+    }
+    @MainActor func testCaptionsLocalStitchingTranslatesOneCompleteSentence() async {
+        var s = Settings()
+        s.translator = .apple
+        var seenInputs = [String]()
+        var outputs = [(String, Bool)]()
+        let captions = Captions(
+            s,
+            output: { text, _, final in outputs.append((text, final)) },
+            notice: { XCTFail($0) },
+            local: { text, _ in
+                seenInputs.append(text)
+                return "译:" + text
+            },
+            stitchSentences: true,
+            stitchFlushSeconds: 10
+        )
+        captions.accept(Line(time: 1.0, speaker: "对方 · 系统", text: "When we deploy v2.0 to production,", partial: false))
+        captions.accept(Line(time: 2.0, speaker: "对方 · 系统", text: "latency stays under 120ms.", partial: false))
+        await captions.finish()
+
+        XCTAssertTrue(seenInputs.contains("When we deploy v2.0 to production, latency stays under 120ms."))
+        let finals = outputs.filter { $0.1 }.map(\.0)
+        XCTAssertEqual(finals, ["译:When we deploy v2.0 to production, latency stays under 120ms."])
+    }
+    func testStreamingMultiSentencePartialsCommitLiveAndNeverSendMultiSentenceBlobs() {
+        // Mirrors real Nemotron 25s streaming partials: multiple complete sentences accumulate while partial == true,
+        // and the 25s cutoff can end mid-sentence before continuing in the next chunk.
+        var stitcher = TranslationSentenceStitcher()
+
+        // Partial 1: sentence 1 still in progress -> 1 live preview sentence.
+        let p1 = stitcher.ingest(Line(
+            time: 0.12, speaker: "对方 · 系统",
+            text: "Des femmes ont pris la parole avec beaucoup de courage", partial: true
+        ))
+        XCTAssertEqual(p1.count, 1)
+        XCTAssertTrue(p1[0].partial)
+        XCTAssertEqual(p1[0].text, "Des femmes ont pris la parole avec beaucoup de courage")
+
+        // Partial 2: sentence 1 finishes with `.` and sentence 2 starts -> sentence 1 commits IMMEDIATELY while
+        // partial == true, and live preview ONLY sends sentence 2 (never both sentences together).
+        let p2 = stitcher.ingest(Line(
+            time: 0.12, speaker: "对方 · 系统",
+            text: "Des femmes ont pris la parole avec beaucoup de courage. Certaines affaires nous ont touchés", partial: true
+        ))
+        XCTAssertEqual(p2.count, 2)
+        XCTAssertFalse(p2[0].partial)
+        XCTAssertEqual(p2[0].text, "Des femmes ont pris la parole avec beaucoup de courage.")
+        XCTAssertTrue(p2[1].partial)
+        XCTAssertEqual(p2[1].text, "Certaines affaires nous ont touchés")
+        XCTAssertGreaterThan(p2[1].time, p2[0].time)
+
+        // Partial 3: sentence 2 continues, short "Pourquoi?" glues with following sentence 3.
+        let p3 = stitcher.ingest(Line(
+            time: 0.12, speaker: "对方 · 系统",
+            text: "Des femmes ont pris la parole avec beaucoup de courage. Certaines affaires nous ont touchés profondément. Pourquoi? Parce que", partial: true
+        ))
+        XCTAssertEqual(p3.count, 2)
+        XCTAssertFalse(p3[0].partial)
+        XCTAssertEqual(p3[0].text, "Certaines affaires nous ont touchés profondément.")
+        XCTAssertTrue(p3[1].partial)
+        XCTAssertEqual(p3[1].text, "Pourquoi? Parce que")
+
+        // Final of chunk 1 ends mid-sentence ("Pourquoi? Parce que les associations ont fait pour"):
+        // sentences 1 and 2 must NOT be re-emitted, and the incomplete tail stays open for chunk 2.
+        let f1 = stitcher.ingest(Line(
+            time: 0.12, speaker: "对方 · 系统",
+            text: "Des femmes ont pris la parole avec beaucoup de courage. Certaines affaires nous ont touchés profondément. Pourquoi? Parce que les associations ont fait pour", partial: false
+        ))
+        XCTAssertEqual(f1.count, 1)
+        XCTAssertTrue(f1[0].partial)
+        XCTAssertEqual(f1[0].text, "Pourquoi? Parce que les associations ont fait pour")
+        XCTAssertTrue(stitcher.hasOpenSentence)
+
+        // Chunk 2 partial stitches onto open tail, commits the stitched sentence as soon as sentence 4 begins,
+        // and previews only sentence 4.
+        let p4 = stitcher.ingest(Line(
+            time: 25.18, speaker: "对方 · 系统",
+            text: "que cette parole soit entendue partout en France. Elles nous ont dit", partial: true
+        ))
+        XCTAssertEqual(p4.count, 2)
+        XCTAssertFalse(p4[0].partial)
+        XCTAssertEqual(
+            p4[0].text,
+            "Pourquoi? Parce que les associations ont fait pour que cette parole soit entendue partout en France."
+        )
+        XCTAssertTrue(p4[1].partial)
+        XCTAssertEqual(p4[1].text, "Elles nous ont dit")
+        XCTAssertFalse(stitcher.hasOpenSentence)
+
+        // Chunk 2 finalizes cleanly with monotonic timestamp >= 25.18 and zero duplicate re-emits.
+        let f2 = stitcher.ingest(Line(
+            time: 25.18, speaker: "对方 · 系统",
+            text: "que cette parole soit entendue partout en France. Elles nous ont dit ce qui manquait pour être protégées.", partial: false
+        ))
+        XCTAssertEqual(f2.count, 1)
+        XCTAssertFalse(f2[0].partial)
+        XCTAssertEqual(f2[0].text, "Elles nous ont dit ce qui manquait pour être protégées.")
+        XCTAssertGreaterThanOrEqual(f2[0].time, 25.18)
+        XCTAssertFalse(stitcher.hasOpenSentence)
+    }
 }

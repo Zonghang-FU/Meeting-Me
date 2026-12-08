@@ -82,7 +82,14 @@ enum Page: Hashable { case home, documents, settings, history }
             if settings.subtitles != oldValue.subtitles && recording {
                 windows?.switchOverlay()
             }
-            if settings.translationVisible != oldValue.translationVisible && recording && !changing {
+            if (settings.translationVisible != oldValue.translationVisible
+                || settings.translator != oldValue.translator
+                || settings.micTranslator != oldValue.micTranslator
+                || settings.translateMic != oldValue.translateMic
+                || settings.source != oldValue.source
+                || settings.target != oldValue.target)
+                && recording && !changing
+            {
                 configureTranslation(resuming: true)
             }
             if settings.autoStopMinutes != oldValue.autoStopMinutes && recording {
@@ -300,7 +307,7 @@ enum Page: Hashable { case home, documents, settings, history }
     private var sourceCache: String?, targetCache: String?
     var sourceText: String {
         if let sourceCache { return sourceCache }
-        let text = visibleLines.map { ($0.speaker.components(separatedBy: " · ").first ?? "") + "  " + $0.text }
+        let text = visibleLines.map { SpeakerLabel.display($0.speaker) + "  " + $0.text }
             .joined(separator: "\n")
         sourceCache = text
         return text
@@ -773,6 +780,8 @@ enum Page: Hashable { case home, documents, settings, history }
         skippedPrefix = pending.mapValues(\.text)
         for src in settings.mode.sources {
             guard let options = settings.translation(for: src) else { continue }
+            let useLocalStitch = (settings.asr.isLocal || settings.asr == .whisper)
+                && (options.translator == .apple || options.translator == .ollama)
             captions[src] = Captions(
                 options,
                 output: { [weak self] text, time, final in
@@ -786,7 +795,8 @@ enum Page: Hashable { case home, documents, settings, history }
                     } else {
                         self.warn(src.label(in: self.lang) + " · " + message)
                     }
-                })
+                },
+                stitchSentences: useLocalStitch)
             captions[src]?.start()
         }
     }

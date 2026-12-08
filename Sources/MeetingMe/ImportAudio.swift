@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 enum TranscriptExport {
     static func text(_ lines: [Line]) -> String {
         ordered(lines).map { line in
-            "[\(clockText(line.time)).\(String(format:"%03d",Int(line.time*1000)%1000))] \(line.speaker)  \(line.text)"
+            "[\(clockText(line.time)).\(String(format:"%03d",Int(line.time*1000)%1000))] \(SpeakerLabel.display(line.speaker))  \(line.text)"
         }.joined(separator: "\n")
     }
 }

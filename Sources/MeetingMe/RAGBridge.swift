@@ -584,7 +584,7 @@ import MeetingMeRAG
     ) async throws -> RAGRetrievalResult {
         let query = RAGEngine.buildMeetingQuery(
             question: question,
-            recentTranscript: recentLines.suffix(8).map { "\($0.speaker): \($0.text)" }
+            recentTranscript: recentLines.suffix(8).map { "\(SpeakerLabel.display($0.speaker)): \($0.text)" }
         )
         guard !query.clean.isEmpty else {
             return RAGRetrievalResult(snippets: [], usedRerankMode: .builtIn)
@@ -652,7 +652,7 @@ import MeetingMeRAG
             let summaryPath = m.folder.appendingPathComponent("summary.md")
             let summary = (try? String(contentsOf: summaryPath, encoding: .utf8)) ?? (m.summary.isEmpty ? nil : m.summary)
             let lines = Store.transcript(m).filter { !$0.partial && !$0.text.clean.isEmpty }
-            let entries = lines.map { MeetingTranscriptEntry(time: $0.time, speaker: $0.speaker, text: $0.text) }
+            let entries = lines.map { MeetingTranscriptEntry(time: $0.time, speaker: SpeakerLabel.display($0.speaker), text: $0.text) }
             guard (summary?.clean.isEmpty == false) || !entries.isEmpty else { continue }
             let transcriptDigest = entries.map { "\($0.speaker):\($0.text)" }.joined(separator: "\n")
             let hashInput = "\(m.id.uuidString)|\(m.displayTitle)|\(summary ?? "")|\(transcriptDigest)"

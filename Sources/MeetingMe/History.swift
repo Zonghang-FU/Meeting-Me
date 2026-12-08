@@ -194,7 +194,7 @@ private struct LyricLineRow: View {
             Text(clockText(line.time))
                 .font(.callout.monospacedDigit().weight(active ? .semibold : .regular))
                 .foregroundStyle(active ? activeInk : Color.accentColor)
-            Text(line.speaker)
+            Text(SpeakerLabel.display(line.speaker))
                 .font(.caption.weight(active ? .bold : .semibold))
                 .foregroundStyle(active ? activeInk.opacity(0.9) : .secondary)
             Text(line.text)

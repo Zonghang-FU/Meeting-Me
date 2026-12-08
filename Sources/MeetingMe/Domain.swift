@@ -74,6 +74,16 @@ enum Mode: String, CaseIterable, Codable {
         [AppLanguage.zh, .en, .fr, .es].map { Mode.both.speaker(.mic, in: $0) }
     )
 }
+enum SpeakerLabel {
+    /// Strips internal capture-source suffixes (`" · 系统"`, `" · 麦克风"`, `" · System"`, `" · Mic"`, etc.)
+    /// for UI display, LLM prompts, and transcript exports while leaving local saved records untouched.
+    static func display(_ raw: String) -> String {
+        let trimmed = raw.clean
+        guard let range = trimmed.range(of: " · ") else { return trimmed }
+        let head = String(trimmed[..<range.lowerBound]).clean
+        return head.isEmpty ? trimmed : head
+    }
+}
 enum ASR: String, CaseIterable, Codable {
     case apple = "Apple Speech", google = "Google Cloud", groq = "Groq", soniox = "Soniox",
         deepgram = "Deepgram", openai = "OpenAI Whisper", elevenlabs = "ElevenLabs",
