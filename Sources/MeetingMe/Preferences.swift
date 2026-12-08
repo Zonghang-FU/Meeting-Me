@@ -356,6 +356,7 @@ struct TranslationSettings: View {
     @State private var status = ""
     @State private var models = [String]()
     @State private var download: TranslationSession.Configuration?
+    @State private var promptDraft = ""
     func refresh() async {
         let list = await Offline.languages(s.settings.target)
         languages = list.map { $0.0 }; installed = Set(list.filter { $0.1 }.map { $0.0 })
@@ -417,13 +418,25 @@ struct TranslationSettings: View {
                         Spacer()
                         Button(tr("恢复默认", en: "Reset", fr: "Réinitialiser", es: "Restablecer", in: l)) {
                             s.settings.translationPrompt = ""
+                            promptDraft = s.settings.effectiveTranslationPrompt
                         }.buttonStyle(.link)
                     }
                     TextEditor(
                         text: Binding(
-                            get: { s.settings.effectiveTranslationPrompt },
-                            set: { s.settings.translationPrompt = $0 })
+                            get: { promptDraft },
+                            set: { value in
+                                promptDraft = value
+                                s.settings.translationPrompt =
+                                    L10n.allDefaultTranslationPrompts.contains(value.clean) ? "" : value
+                            })
                     ).frame(height: 82)
+                    .onAppear { promptDraft = s.settings.effectiveTranslationPrompt }
+                    .onChange(of: s.lang) { _, _ in
+                        let trimmed = s.settings.translationPrompt.clean
+                        if trimmed.isEmpty || L10n.allDefaultTranslationPrompts.contains(trimmed) {
+                            promptDraft = s.settings.effectiveTranslationPrompt
+                        }
+                    }
                 }
             }
             Section(tr("Apple 离线备用", en: "Apple Offline Fallback", fr: "Secours hors ligne Apple", es: "Respaldo sin conexión de Apple", in: l)) {
@@ -555,8 +568,19 @@ struct PromptSettings: View {
                         TextField(
                             tr("系统提示词", en: "Prompt instruction", fr: "Instruction du prompt", es: "Instrucción del prompt", in: l),
                             text: Binding(
-                                get: { s.settings.prompt(action) },
-                                set: { s.settings.prompts[action.rawValue] = $0 }), axis: .vertical
+                                get: {
+                                    if let stored = s.settings.prompts[action.rawValue] {
+                                        if stored.isEmpty || !Action.defaultInstructions[action, default: []].contains(stored.clean) {
+                                            return stored
+                                        }
+                                    }
+                                    return action.instruction(in: l)
+                                },
+                                set: { value in
+                                    s.settings.prompts[action.rawValue] =
+                                        Action.defaultInstructions[action, default: []].contains(value.clean)
+                                        ? nil : value
+                                }), axis: .vertical
                         )
                         .textFieldStyle(.plain).lineLimit(2...).padding(12).background(
                             .background, in: RoundedRectangle(cornerRadius: 9)

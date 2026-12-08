@@ -116,7 +116,7 @@ open "dist/Meeting Me.app"
 
 ### Configuración inicial
 
-1. 🌍 Cambia el idioma cuando quieras desde el icono del globo en la barra lateral o en **Ajustes → General** (Español, English, Français, 简体中文 o Sistema).
+1. 🌍 Cambia el idioma cuando quieras en **Ajustes → General** (Español, English, Français, 简体中文 o Sistema).
 2. 🎧 Elige el modo y tus dispositivos en **Audio**, y pulsa **Probar audio** para verificar niveles.
 3. 🗣️ Descarga un paquete de Apple Speech o instala un modelo MLX en **Voz**.
 4. ▶️ ¡Pulsa **Iniciar**! Los subtítulos funcionan genial incluso sin configurar ningún LLM.

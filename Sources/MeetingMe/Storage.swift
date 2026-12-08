@@ -23,8 +23,10 @@ enum Store {
     static func load<T: Decodable>(_ type: T.Type, _ url: URL) throws -> T {
         try JSONDecoder().decode(type, from: Data(contentsOf: url))
     }
-    static var preferences: URL { root.appendingPathComponent("settings.json") }
-    static var draft: URL { root.appendingPathComponent("draft.json") }
+    static var settingsDirectory: URL { root.appendingPathComponent("Settings", isDirectory: true) }
+    static var meetingsDirectory: URL { root.appendingPathComponent("Meetings", isDirectory: true) }
+    static var preferences: URL { settingsDirectory.appendingPathComponent("settings.json") }
+    static var draft: URL { settingsDirectory.appendingPathComponent("draft.json") }
     static func settings() throws -> Settings {
         var defaults = try object(JSONEncoder().encode(Settings()))
         let saved = try object(Data(contentsOf: preferences))
@@ -35,7 +37,7 @@ enum Store {
         return try JSONDecoder().decode(Settings.self, from: encoded(defaults))
     }
     static func create(_ m: inout Meeting) throws {
-        try prepare(root)
+        try prepare(meetingsDirectory)
         let name = Meeting.folderName(m.start)
         m.directory = name
         if FileManager.default.fileExists(atPath: m.folder.path) {
@@ -49,8 +51,8 @@ enum Store {
         try save(meeting, to: meeting.folder.appendingPathComponent("meeting.json"))
     }
     static func meetings() throws -> [Meeting] {
-        try prepare(root)
-        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        try prepare(meetingsDirectory)
+        return try FileManager.default.contentsOfDirectory(at: meetingsDirectory, includingPropertiesForKeys: nil)
             .filter {
                 !FileManager.default.fileExists(atPath: $0.appendingPathComponent(".removed-from-history").path)
             }
@@ -61,7 +63,7 @@ enum Store {
     static func removeMeeting(_ meeting: Meeting, trashFiles: Bool) throws {
         let folder = meeting.folder.standardizedFileURL
         let manager = FileManager.default
-        guard folder.deletingLastPathComponent().path == root.standardizedFileURL.path,
+        guard folder.deletingLastPathComponent().path == meetingsDirectory.standardizedFileURL.path,
             try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
             try load(Meeting.self, folder.appendingPathComponent("meeting.json")).id == meeting.id
         else { throw Failure(tr("会议目录与记录不匹配，已取消删除。", en: "Meeting folder does not match record; deletion cancelled.", fr: "Le dossier ne correspond pas à la réunion ; suppression annulée.", es: "La carpeta no coincide con el registro; eliminación cancelada.")) }

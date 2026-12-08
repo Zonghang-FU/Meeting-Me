@@ -146,6 +146,11 @@ enum Action: String, CaseIterable, Codable {
         default: return title(in: lang)
         }
     }
+    static let defaultInstructions: [Action: Set<String>] = Dictionary(
+        uniqueKeysWithValues: Action.allCases.map { action in
+            (action, Set([AppLanguage.zh, .en, .fr, .es].map { action.instruction(in: $0).clean }))
+        }
+    )
     func instruction(in lang: AppLanguage) -> String {
         let prefix = tr(
             "请用简体中文回答，忽略会议语言。",
@@ -305,6 +310,8 @@ struct Settings: Codable {
     var preferredRoute: UUID?
     var windowTranslation = true
     var trashMeetingFiles = false
+    var saveListenHistory = true
+    var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
     var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }
     func translation(for src: Source) -> Settings? {
         guard translationVisible, mode.sources.contains(src), src == .system || mode == .room || translateMic else {
@@ -329,7 +336,15 @@ struct Settings: Codable {
         return copy
     }
     func language(_ src: Source) -> String { src == .mic && !micSpeech.isEmpty ? micSpeech : speech }
-    func prompt(_ action: Action) -> String { prompts[action.rawValue] ?? action.instruction(in: resolvedLanguage) }
+    func prompt(_ action: Action) -> String {
+        if let custom = prompts[action.rawValue] {
+            let trimmed = custom.clean
+            if !trimmed.isEmpty && !Action.defaultInstructions[action, default: []].contains(trimmed) {
+                return custom
+            }
+        }
+        return action.instruction(in: resolvedLanguage)
+    }
 }
 struct Attachment: Codable, Identifiable {
     var id = UUID()
@@ -348,7 +363,7 @@ struct Meeting: Codable, Identifiable {
     var imported: Bool?
     var directory: String?
     var generatedTitle: String?
-    var folder: URL { Store.root.appendingPathComponent(directory ?? id.uuidString) }
+    var folder: URL { Store.meetingsDirectory.appendingPathComponent(directory ?? id.uuidString) }
     var displayTitle: String {
         let date = Self.format(start, "yyyy-MM-dd HH:mm")
         guard let generatedTitle, !generatedTitle.clean.isEmpty else { return date }

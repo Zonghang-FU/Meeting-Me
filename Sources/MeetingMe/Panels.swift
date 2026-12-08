@@ -227,7 +227,9 @@ struct PanelHeader: View {
             }
             Button(
                 s.changing
-                    ? tr("保存中", en: "Saving", fr: "Enreg.", es: "Guard.", in: l)
+                    ? (s.savingCurrentMeeting
+                        ? tr("保存中", en: "Saving", fr: "Enreg.", es: "Guard.", in: l)
+                        : tr("停止中", en: "Stopping", fr: "Arrêt", es: "Parando", in: l))
                     : tr("结束", en: "End", fr: "Fin", es: "Fin", in: l)
             ) { Task { await s.stop() } }.disabled(s.changing)
         }.buttonStyle(HoverButton()).font(.callout)

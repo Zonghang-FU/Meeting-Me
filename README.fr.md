@@ -116,7 +116,7 @@ open "dist/Meeting Me.app"
 
 ### Premiers pas
 
-1. 🌍 Changez de langue quand vous voulez via l’icône globe dans la barre latérale ou **Réglages → Général** (Français, English, 简体中文, Español ou Système).
+1. 🌍 Changez de langue quand vous voulez dans **Réglages → Général** (Français, English, 简体中文, Español ou Système).
 2. 🎧 Choisissez votre mode et vos périphériques dans **Audio**, puis cliquez sur **Tester l’audio**.
 3. 🗣️ Téléchargez un pack Apple Speech ou installez un modèle MLX dans **Dictée**.
 4. ▶️ Cliquez sur **Démarrer** ! Les sous-titres fonctionnent même sans configurer de LLM.

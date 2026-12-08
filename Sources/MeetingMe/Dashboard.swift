@@ -76,23 +76,9 @@ struct Dashboard: View {
                 nav(.history, tr("会议记录", en: "History", fr: "Historique", es: "Historial", in: l), "clock.arrow.circlepath")
                 nav(.settings, tr("设置", en: "Settings", fr: "Réglages", es: "Ajustes", in: l), "slider.horizontal.3")
                 Spacer()
-                Menu {
-                    ForEach(AppLanguage.allCases) { choice in
-                        Button {
-                            s.settings.uiLanguage = choice
-                        } label: {
-                            HStack {
-                                Text(choice.pickerLabel(in: l))
-                                if s.settings.uiLanguage == choice { Image(systemName: "checkmark") }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(s.settings.uiLanguage == .system ? l.nativeName : s.settings.uiLanguage.nativeName, systemImage: "globe")
-                }.menuStyle(.borderlessButton)
-                Button(tr("关于 Meeting Me", en: "About Meeting Me", fr: "À propos de Meeting Me", es: "Acerca de Meeting Me", in: l)) { s.windows?.about() }.buttonStyle(.plain)
                 Button {
-                    NSWorkspace.shared.open(Store.root)
+                    try? Store.prepare(Store.meetingsDirectory)
+                    NSWorkspace.shared.open(Store.meetingsDirectory)
                 } label: {
                     Label(tr("打开会议文件夹", en: "Open Meetings Folder", fr: "Dossier des réunions", es: "Abrir carpeta", in: l), systemImage: "folder")
                 }.buttonStyle(.plain)
@@ -170,7 +156,9 @@ struct Home: View {
                             s.changing
                                 ? tr("请稍候…", en: "Please wait...", fr: "Patiente…", es: "Espera…", in: l)
                                 : s.recording
-                                    ? tr("结束并保存", en: "End & Save", fr: "Terminer", es: "Finalizar", in: l)
+                                    ? (s.savingCurrentMeeting
+                                        ? tr("结束并保存", en: "End & Save", fr: "Terminer", es: "Finalizar", in: l)
+                                        : tr("结束", en: "Stop", fr: "Arrêter", es: "Detener", in: l))
                                     : tr("开始会议", en: "Start Meeting", fr: "Démarrer", es: "Iniciar", in: l),
                             systemImage: s.recording ? "stop.fill" : "record.circle"
                         )
@@ -211,7 +199,19 @@ struct Home: View {
                         }.buttonStyle(.plain).disabled(s.active || s.changing)
                     }
                 }
-                Toggle(tr("字幕模式 · 使用独立字幕窗口", en: "Captions Mode · Use standalone caption window", fr: "Mode sous-titres · Fenêtre de sous-titres dédiée", es: "Modo subtítulos · Ventana independiente de subtítulos", in: l), isOn: $s.settings.subtitles).toggleStyle(.switch)
+                HStack(spacing: 16) {
+                    Toggle(
+                        tr("字幕模式 · 使用独立字幕窗口", en: "Captions Mode · Standalone caption window", fr: "Mode sous-titres · Fenêtre dédiée", es: "Modo subtítulos · Ventana independiente", in: l),
+                        isOn: $s.settings.subtitles
+                    ).toggleStyle(.switch)
+                    Spacer()
+                    if s.settings.mode == .listen {
+                        Toggle(
+                            tr("保存会议记录", en: "Save Meeting Record", fr: "Enregistrer la réunion", es: "Guardar registro", in: l),
+                            isOn: $s.settings.saveListenHistory
+                        ).toggleStyle(.switch).disabled(s.active || s.changing)
+                    }
+                }
                 HStack {
                     Label(s.settings.asr.title(in: l), systemImage: "waveform")
                     if s.settings.translationVisible {
@@ -232,12 +232,19 @@ struct Home: View {
                     ContextEditor(s: s, live: false)
                 }
                 Label(
-                    tr(
-                        "全程分轨录音，保存在「文稿 / Meeting Me」。开始前请确认参会者同意录音和所选服务处理会议内容。",
-                        en: "Audio is recorded per track in Documents / Meeting Me. Confirm participant consent for recording and selected services before starting.",
-                        fr: "L'audio est enregistré par piste dans Documents / Meeting Me. Vérifie le consentement des participants avant de démarrer.",
-                        es: "El audio se graba por pistas en Documentos / Meeting Me. Confirma el consentimiento de los participantes antes de comenzar.",
-                        in: l),
+                    (s.recording ? !s.savingCurrentMeeting : !s.settings.shouldSaveCurrentMeeting)
+                        ? tr(
+                            "当前为实时翻译不保存模式：不会录制音频，也不会写入会议记录。",
+                            en: "No-save Live Translate mode: audio and meeting history will not be saved.",
+                            fr: "Mode traduction sans enregistrement : aucun audio ni historique ne sera sauvegardé.",
+                            es: "Modo de traducción sin guardado: no se guardará el audio ni el historial.",
+                            in: l)
+                        : tr(
+                            "全程分轨录音，保存在「文稿 / Meeting Me / Meetings」。开始前请确认参会者同意录音和所选服务处理会议内容。",
+                            en: "Audio is recorded per track in Documents / Meeting Me / Meetings. Confirm participant consent for recording and selected services before starting.",
+                            fr: "L'audio est enregistré par piste dans Documents / Meeting Me / Meetings. Vérifie le consentement des participants avant de démarrer.",
+                            es: "El audio se graba por pistas en Documentos / Meeting Me / Meetings. Confirma el consentimiento de los participantes antes de comenzar.",
+                            in: l),
                     systemImage: "externaldrive"
                 ).font(.caption).foregroundStyle(.secondary)
                 if !s.settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty }) {

@@ -116,7 +116,7 @@ open "dist/Meeting Me.app"
 
 ### First-time setup
 
-1. 🌍 Pick your language anytime from the globe button in the sidebar or **Settings → General** (English, 简体中文, Français, Español, or Follow System).
+1. 🌍 Pick your language anytime in **Settings → General** (English, 简体中文, Français, Español, or Follow System).
 2. 🎧 Choose your meeting mode and audio devices in **Audio**, then click **Test Audio** to check levels.
 3. 🗣️ Download an Apple Speech pack or install an MLX model in **Speech**.
 4. ▶️ Hit **Start Meeting**! Captions work great even without configuring any LLM.

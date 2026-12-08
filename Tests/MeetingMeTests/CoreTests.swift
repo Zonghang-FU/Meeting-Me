@@ -67,6 +67,7 @@ final class CoreTests: XCTestCase {
             s.uiLanguage = lang
             let prompt = try Prompt(.answer, settings: s, meeting: m, lines: lines, history: [], question: "")
             XCTAssertTrue(prompt.system.lowercased().contains(policyToken), lang.rawValue)
+            XCTAssertTrue(prompt.user.lowercased().contains(policyToken.components(separatedBy: " ").last ?? policyToken), lang.rawValue)
             let data = try object(Data(prompt.user.utf8))
             XCTAssertNotNil(data[transcriptKey] as? [String], lang.rawValue)
             let summary = try Prompt(.summary, settings: s, meeting: m, lines: lines, history: [], question: "")
@@ -76,7 +77,33 @@ final class CoreTests: XCTestCase {
                 XCTAssertFalse(action.title(in: lang).isEmpty)
                 XCTAssertFalse(action.instruction(in: lang).isEmpty)
             }
+            // Even with a custom prompt, both standard actions and summary must still enforce the UI language.
+            s.prompts[Action.chat.rawValue] = "List key risks."
+            s.prompts[Action.summary.rawValue] = "Summarize briefly."
+            let customChat = try Prompt(.chat, settings: s, meeting: m, lines: lines, history: [], question: "Risks?")
+            let customSummary = try Prompt(.summary, settings: s, meeting: m, lines: lines, history: [], question: "")
+            XCTAssertTrue(customChat.system.lowercased().contains(policyToken), lang.rawValue)
+            XCTAssertTrue(customChat.user.contains("List key risks."), lang.rawValue)
+            XCTAssertTrue(customSummary.system.contains(summaryHeading), lang.rawValue)
+            XCTAssertTrue(customSummary.system.contains("Summarize briefly."), lang.rawValue)
         }
+        // A stored built-in default from another language or blank draft must not block switching UI language,
+        // while a genuine custom prompt is preserved and still receives the UI-language enforcement rule.
+        var switched = Settings()
+        switched.uiLanguage = .en
+        switched.prompts[Action.answer.rawValue] = Action.answer.instruction(in: .zh)
+        XCTAssertEqual(switched.prompt(.answer), Action.answer.instruction(in: .en))
+        switched.prompts[Action.custom.rawValue] = "   "
+        XCTAssertEqual(switched.prompt(.custom), Action.custom.instruction(in: .en))
+        switched.prompts[Action.custom.rawValue] = "Focus only on pricing terms."
+        XCTAssertEqual(switched.prompt(.custom), "Focus only on pricing terms.")
+        switched.uiLanguage = .zh
+        XCTAssertTrue(switched.prompt(.answer).contains("简体中文"))
+        XCTAssertEqual(switched.prompt(.custom), "Focus only on pricing terms.")
+        let customZh = try Prompt(.custom, settings: switched, meeting: m, lines: lines, history: [], question: "")
+        XCTAssertTrue(customZh.system.contains("简体中文"))
+        XCTAssertTrue(customZh.user.contains("请务必使用简体中文回答"))
+        XCTAssertTrue(customZh.user.contains("Focus only on pricing terms."))
         var custom = Settings()
         custom.uiLanguage = .fr
         custom.translationPrompt = "Custom prompt {target}"
@@ -489,6 +516,71 @@ final class ReliabilityTests: XCTestCase {
             .init(time: 61.25, speaker: "我", text: "后"), .init(time: 0, speaker: "对方", text: "前"),
         ])
         XCTAssertEqual(export, "[00:00:00.000] 对方  前\n[00:01:01.250] 我  后")
+    }
+    func testStorageSeparatesSettingsAndMeetings() {
+        XCTAssertEqual(Store.preferences.deletingLastPathComponent().lastPathComponent, "Settings")
+        XCTAssertEqual(Store.draft.deletingLastPathComponent().lastPathComponent, "Settings")
+        XCTAssertEqual(Meeting().folder.deletingLastPathComponent().lastPathComponent, "Meetings")
+        XCTAssertNotEqual(Store.settingsDirectory.standardizedFileURL, Store.meetingsDirectory.standardizedFileURL)
+    }
+    func testLyricsActiveLineSelectionAndAutoScrollRules() {
+        let l1 = Line(time: 5.0, speaker: "Other", text: "First")
+        let l2 = Line(time: 12.5, speaker: "Me", text: "Second")
+        let l3 = Line(time: 20.0, speaker: "Other", text: "Third")
+        let l4 = Line(time: 30.0, speaker: "Me", text: "Fourth")
+        let lines = [l1, l2, l3, l4]
+
+        XCTAssertNil(LyricsSync.activeLineID(in: [], at: 10))
+        XCTAssertNil(LyricsSync.activeLineID(in: lines, at: 0))
+        XCTAssertEqual(LyricsSync.activeLineID(in: lines, at: 5.0), l1.id)
+        XCTAssertEqual(LyricsSync.activeLineID(in: lines, at: 12.46), l2.id)
+        XCTAssertEqual(LyricsSync.activeLineID(in: lines, at: 19.0), l2.id)
+        XCTAssertEqual(LyricsSync.activeLineID(in: lines, at: 20.0), l3.id)
+        XCTAssertEqual(LyricsSync.activeLineID(in: lines, at: 99.0), l4.id)
+
+        // Viewport height 300: l1 (0..80), l2 (90..170), l3 (220..295 = last visible row), l4 off-screen.
+        let frames: [UUID: CGRect] = [
+            l1.id: CGRect(x: 0, y: 10, width: 500, height: 70),
+            l2.id: CGRect(x: 0, y: 90, width: 500, height: 70),
+            l3.id: CGRect(x: 0, y: 220, width: 500, height: 75),
+        ]
+        // Inside viewport and above last visible row -> stay still (no scroll).
+        XCTAssertFalse(LyricsSync.shouldAutoScroll(activeID: l1.id, lines: lines, rowFrames: frames, viewportHeight: 300))
+        XCTAssertFalse(LyricsSync.shouldAutoScroll(activeID: l2.id, lines: lines, rowFrames: frames, viewportHeight: 300))
+        // On last visible row with more lines below (l4) -> auto-scroll!
+        XCTAssertTrue(LyricsSync.shouldAutoScroll(activeID: l3.id, lines: lines, rowFrames: frames, viewportHeight: 300))
+        // Off-screen row -> auto-scroll!
+        XCTAssertTrue(LyricsSync.shouldAutoScroll(activeID: l4.id, lines: lines, rowFrames: frames, viewportHeight: 300))
+
+        // If l4 is the final line of the transcript and fully visible at bottom -> no need to scroll further.
+        let bottomFrames: [UUID: CGRect] = [
+            l3.id: CGRect(x: 0, y: 120, width: 500, height: 70),
+            l4.id: CGRect(x: 0, y: 210, width: 500, height: 70),
+        ]
+        XCTAssertFalse(
+            LyricsSync.shouldAutoScroll(activeID: l4.id, lines: lines, rowFrames: bottomFrames, viewportHeight: 300))
+
+        // Clipped row at top or bottom -> auto-scroll!
+        let clippedFrames: [UUID: CGRect] = [
+            l1.id: CGRect(x: 0, y: -20, width: 500, height: 70),
+            l2.id: CGRect(x: 0, y: 60, width: 500, height: 70),
+        ]
+        XCTAssertTrue(
+            LyricsSync.shouldAutoScroll(activeID: l1.id, lines: lines, rowFrames: clippedFrames, viewportHeight: 300))
+    }
+    func testOnlyLiveTranslateCanDisableHistorySaving() {
+        var s = Settings()
+        XCTAssertTrue(s.saveListenHistory)
+        XCTAssertTrue(s.shouldSaveCurrentMeeting)
+        s.saveListenHistory = false
+        s.mode = .both
+        XCTAssertTrue(s.shouldSaveCurrentMeeting)
+        s.mode = .room
+        XCTAssertTrue(s.shouldSaveCurrentMeeting)
+        s.mode = .listen
+        XCTAssertFalse(s.shouldSaveCurrentMeeting)
+        s.saveListenHistory = true
+        XCTAssertTrue(s.shouldSaveCurrentMeeting)
     }
     func testRealFileRecognitionAndMLX() async throws {
         guard let path = ProcessInfo.processInfo.environment["MEETING_TEST_PCM"] else { throw XCTSkip("需要测试 PCM") }

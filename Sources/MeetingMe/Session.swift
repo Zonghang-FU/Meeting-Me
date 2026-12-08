@@ -51,6 +51,7 @@ enum Page: Hashable { case home, settings, history }
     @Published var archives = [Meeting]()
     @Published var meeting: Meeting?
     @Published var recording = false
+    @Published private(set) var savingCurrentMeeting = true
     @Published var preview = false
     @Published var changing = false
     @Published private(set) var currentASR = [Source: ASR]()
@@ -233,6 +234,39 @@ enum Page: Hashable { case home, settings, history }
         if !notices.contains(text) { notices.append(text); if notices.count > 8 { notices.removeFirst() } }
     }
     func refresh() { do { archives = try Store.meetings() } catch { warn(error.localizedDescription) } }
+    func removeMeetings(_ items: [Meeting], trashFiles: Bool) {
+        guard !items.isEmpty else { return }
+        guard !active, !changing, !importing, !busy else {
+            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", fr: "Attends la fin de la tâche en cours avant de supprimer.", es: "Espera a que termine la tarea actual antes de eliminar.", in: lang))
+            return
+        }
+        var removedCount = 0
+        var removedIDs = Set<UUID>()
+        var failures = [String]()
+        for item in items {
+            do {
+                try Store.removeMeeting(item, trashFiles: trashFiles)
+                removedCount += 1
+                removedIDs.insert(item.id)
+            } catch {
+                failures.append("\(item.displayTitle): \(error.localizedDescription)")
+            }
+        }
+        if let currentID = meeting?.id, removedIDs.contains(currentID) {
+            meeting = nil; detail = false; lines = []; translations = []; replies = []
+            pending = [:]; translating = [:]; question = ""
+        }
+        refresh()
+        if removedCount > 0 {
+            flash(
+                trashFiles
+                    ? tr("已将 \(removedCount) 个会议文件夹移到废纸篓", en: "Moved \(removedCount) meeting folders to Trash", fr: "\(removedCount) dossier(s) déplacé(s) dans la Corbeille", es: "Se movieron \(removedCount) carpetas a la Papelera", in: lang)
+                    : tr("已从历史移除 \(removedCount) 条记录，文件保存在原目录", en: "Removed \(removedCount) records from history; files kept on disk", fr: "\(removedCount) réunion(s) retirée(s) de l'historique ; fichiers conservés", es: "Se quitaron \(removedCount) registros del historial; archivos conservados", in: lang))
+        }
+        if !failures.isEmpty {
+            warn(tr("部分删除失败 · ", en: "Some deletions failed · ", fr: "Certaines suppressions ont échoué · ", es: "Algunas eliminaciones fallaron · ", in: lang) + failures.prefix(2).joined(separator: " / "))
+        }
+    }
     func removeMeeting(_ item: Meeting, trashFiles: Bool) {
         guard !active, !changing, !importing, !busy else {
             warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", fr: "Attends la fin de la tâche en cours avant de supprimer.", es: "Espera a que termine la tarea actual antes de eliminar.", in: lang))
@@ -255,7 +289,7 @@ enum Page: Hashable { case home, settings, history }
     }
     func open(_ m: Meeting) {
         guard !active, !changing else { return }
-        cancelQuestion(); meeting = m; question = ""
+        cancelQuestion(); savingCurrentMeeting = true; meeting = m; question = ""
         lines = Store.transcript(m); translations = ordered(Store.rows(Line.self, "translations", m))
         replies = Store.rows(Reply.self, "answers", m); pending = [:]; translating = [:]; page = .history;
         detail = true
@@ -277,7 +311,7 @@ enum Page: Hashable { case home, settings, history }
             } catch { warn(url.lastPathComponent + " · " + error.localizedDescription) }
         }
     }
-    func saveCurrent() { if let m = meeting { persist { try Store.save(m) } } }
+    func saveCurrent() { guard savingCurrentMeeting, let m = meeting else { return }; persist { try Store.save(m) } }
     func start(test: Bool) async {
         guard managingModel == nil else {
             warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: lang))
@@ -306,7 +340,11 @@ enum Page: Hashable { case home, settings, history }
         let token = UUID(); generation = token
         if !test {
             lastCheckpoint = -1; previousDraft = []
-            do { try Store.create(&m) } catch { warn(error.localizedDescription); return }
+            let shouldSave = s.shouldSaveCurrentMeeting
+            savingCurrentMeeting = shouldSave
+            if shouldSave {
+                do { try Store.create(&m) } catch { warn(error.localizedDescription); return }
+            }
             cancelQuestion(); meeting = m; lines = []; translations = []; replies = []; pending = [:];
             translating = [:]; question = ""
             recording = true; windows?.registerShortcuts()
@@ -326,7 +364,7 @@ enum Page: Hashable { case home, settings, history }
             for src in s.mode.sources.reversed() {
                 let (stream, input) = AsyncStream<Frame>.makeStream()
                 let pipe = try AudioPipe(
-                    url: test ? nil : m.audio(src), origin: origin,
+                    url: (test || !savingCurrentMeeting) ? nil : m.audio(src), origin: origin,
                     deliver: { data, end in
                         input.yield(Frame(data: data, end: end))
                     }, error: { [weak self] text in Task { @MainActor in self?.warn(src.label + " · " + text) } })
@@ -362,7 +400,10 @@ enum Page: Hashable { case home, settings, history }
                 Task { @MainActor in self?.tick() }
             }
             if let timer { RunLoop.main.add(timer, forMode: .common) }
-            if !test { draft = Meeting(); windows?.showOverlay() }
+            if !test {
+                if savingCurrentMeeting { draft = Meeting() }
+                windows?.showOverlay()
+            }
         } catch {
             warn(error.localizedDescription)
             await shutdown()
@@ -487,7 +528,7 @@ enum Page: Hashable { case home, settings, history }
         elapsed = ProcessInfo.processInfo.systemUptime - origin
         for src in devices.keys where elapsed - (received[src] ?? 0) > 1 { levels[src] = 0 }
         silent = devices.keys.filter { elapsed - (heard[$0] ?? 0) >= Double(settings.silence) }
-        if recording, let m = meeting, Int(elapsed) != lastCheckpoint {
+        if recording, savingCurrentMeeting, let m = meeting, Int(elapsed) != lastCheckpoint {
             lastCheckpoint = Int(elapsed)
             let current = ordered(Array(pending.values))
             if current != previousDraft {
@@ -561,7 +602,7 @@ enum Page: Hashable { case home, settings, history }
         guard !line.text.isEmpty else { return }
         if final {
             lines.append(line)
-            persist { try Store.append(line, "transcript", m) }
+            if savingCurrentMeeting { persist { try Store.append(line, "transcript", m) } }
         }
         guard let captions = captions[src] else { return }
         var translated = line
@@ -581,14 +622,17 @@ enum Page: Hashable { case home, settings, history }
             speaker: src == .mic ? L10n.micTranslationSpeaker(in: lang) : L10n.systemTranslationSpeaker(in: lang),
             text: text.clean, partial: !final)
         translating[src] = final ? nil : line
-        if final { translations.append(line); persist { try Store.append(line, "translations", m) } }
+        if final {
+            translations.append(line)
+            if savingCurrentMeeting { persist { try Store.append(line, "translations", m) } }
+        }
     }
     func stop() async {
         guard active, !changing else { return }
         changing = true; await shutdown(); changing = false
     }
     private func shutdown() async {
-        let wasRecording = recording, end = Date()
+        let wasRecording = recording, wasSaved = savingCurrentMeeting, end = Date()
         windows?.closePanelMenu()
         resetSilencePrompt()
         windows?.setPassThrough(false); windows?.cancelSelection()
@@ -617,22 +661,31 @@ enum Page: Hashable { case home, settings, history }
         workers.removeAll(); captions.removeAll(); generation = UUID(); translationEpoch = UUID()
         preview = false; recording = false; windows?.registerShortcuts(); silent = []; levels = [:]
         if wasRecording {
-            meeting?.end = end; lines = ordered(lines); translations = ordered(translations)
-            saveCurrent()
-            if let m = meeting {
-                persist {
-                    try Store.save([Line](), to: m.folder.appendingPathComponent("pending.json"))
-                    let text = TranscriptExport.text(lines)
-                    try text.write(
-                        to: m.folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+            if wasSaved {
+                meeting?.end = end; lines = ordered(lines); translations = ordered(translations)
+                saveCurrent()
+                if let m = meeting {
+                    persist {
+                        try Store.save([Line](), to: m.folder.appendingPathComponent("pending.json"))
+                        let text = TranscriptExport.text(lines)
+                        try text.write(
+                            to: m.folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
+                    }
                 }
-            }
-            refresh(); page = .history; detail = true
-            windows?.finishedMeeting()
-            if settings.autoSummary && !lines.isEmpty
-                && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
-            {
-                if busy { summaryPending = true } else { ask(.summary) }
+                refresh(); page = .history; detail = true
+                windows?.finishedMeeting()
+                if settings.autoSummary && !lines.isEmpty
+                    && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
+                {
+                    if busy { summaryPending = true } else { ask(.summary) }
+                }
+            } else {
+                cancelQuestion()
+                meeting = nil; lines = []; translations = []; replies = []
+                pending = [:]; translating = [:]; question = ""
+                savingCurrentMeeting = true
+                page = .home; detail = false
+                windows?.finishedMeeting()
             }
         }
     }
@@ -677,20 +730,23 @@ enum Page: Hashable { case home, settings, history }
                 guard requestID == token, meeting?.id == m.id else { return }
                 var reply = Reply(
                     question: title, answer: answer, model: model, turn: prompt.turn, isSummary: action == .summary)
-                if let jpeg {
+                if savingCurrentMeeting, let jpeg {
                     let file = reply.id.uuidString + ".jpg"
                     try jpeg.write(to: m.folder.appendingPathComponent(file), options: .atomic)
                     reply.image = file
                 }
-                replies.append(reply); persist { try Store.append(reply, "answers", m) }
+                replies.append(reply)
+                if savingCurrentMeeting { persist { try Store.append(reply, "answers", m) } }
                 if action == .chat && question.clean == text { question = "" }
                 if action == .summary {
                     meeting?.applySummary(answer); saveCurrent()
-                    persist {
-                        try answer.write(
-                            to: m.folder.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
+                    if savingCurrentMeeting {
+                        persist {
+                            try answer.write(
+                                to: m.folder.appendingPathComponent("summary.md"), atomically: true, encoding: .utf8)
+                        }
+                        refresh()
                     }
-                    refresh()
                 }
             } catch { if requestID == token { warn(error.localizedDescription) } }
         }
