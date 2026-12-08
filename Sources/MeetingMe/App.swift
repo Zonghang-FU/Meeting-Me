@@ -2,6 +2,8 @@ import Carbon.HIToolbox
 import SwiftUI
 
 #if DEBUG
+    import AVFoundation
+    import MeetingMeRAG
     import ScreenCaptureKit
 #endif
 
@@ -37,7 +39,7 @@ final class FloatingPanel: NSPanel {
     let keys = HotKeys()
     private var holdOriginal: Bool?
     private var holdTimer: Timer?
-    private enum PanelPopover { case settings, models }
+    private enum PanelPopover { case settings, models, rag }
     private var panelMenu: FloatingPanel?
     private var panelPopoverKind: PanelPopover?
     private weak var panelMenuAnchor: NSWindow?
@@ -130,6 +132,7 @@ final class FloatingPanel: NSPanel {
                             let sheet = host.attachedSheet,
                             self?.session.settings.stealth == true
                         {
+                            sheet.title = ""
                             sheet.sharingType = .none
                             sheet.isExcludedFromWindowsMenu = true
                             sheet.collectionBehavior.insert([.transient, .ignoresCycle])
@@ -150,8 +153,24 @@ final class FloatingPanel: NSPanel {
         }
         if let protection { RunLoop.main.add(protection, forMode: .common) }
         #if DEBUG
+            let isAutomatedCapture =
+                ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"] != nil
+                || ProcessInfo.processInfo.environment["MEETING_ME_SHOWCASE"] != nil
+        #else
+            let isAutomatedCapture = false
+        #endif
+        if session.settings.autoCheckUpdates && !isAutomatedCapture {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                guard let self, !self.session.recording else { return }
+                await self.session.updater.checkForUpdates(manual: false)
+            }
+        }
+        #if DEBUG
             if let dir = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"] {
                 Task { await renderPreview(dir) }
+            } else if let dir = ProcessInfo.processInfo.environment["MEETING_ME_SHOWCASE"] {
+                Task { await renderShowcase(dir) }
             }
         #endif
     }
@@ -203,6 +222,7 @@ final class FloatingPanel: NSPanel {
                     }
                 }
                 if let sheet = window.attachedSheet, stealth {
+                    sheet.title = ""
                     sheet.sharingType = .none
                     sheet.isExcludedFromWindowsMenu = true
                     sheet.collectionBehavior.insert([.transient, .ignoresCycle])
@@ -360,6 +380,13 @@ final class FloatingPanel: NSPanel {
         guard !session.settings.enabledRoutes.isEmpty else { return }
         presentProtectedPopover(kind: .models, anchor: anchor, content: ModelQuickMenu(s: session))
     }
+    func toggleRAGMenu() {
+        if panelMenu != nil && panelPopoverKind == .rag { closePanelMenu(); return }
+        closePanelMenu()
+        guard session.recording, current.isVisible, !session.passThrough, session.settings.ragModuleEnabled else { return }
+        session.rag.refresh(settings: session.settings)
+        presentProtectedPopover(kind: .rag, anchor: current, content: RAGQuickMenu(s: session))
+    }
     private func presentProtectedPopover<Content: View>(kind: PanelPopover, anchor: NSWindow, content: Content) {
         let body = NSHostingView(rootView: content)
         let menu = FloatingPanel(
@@ -427,7 +454,18 @@ final class FloatingPanel: NSPanel {
     }
     func windowWillClose(_ notification: Notification) {
         if session.preview { Task { await session.stop() } }
-        if session.recording && !hidden { showOverlay() }
+        if session.recording && !hidden {
+            showOverlay()
+            return
+        }
+        // When idle (not recording and no background download/import/index task), closing the main window
+        // quits the app completely so nothing lingers in the background.
+        if notification.object as? NSWindow === main,
+            !session.recording, !session.changing, !session.importing,
+            session.managingModel == nil, !session.rag.isBusy, !session.updater.isBusy, !hidden
+        {
+            NSApp.terminate(nil)
+        }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if session.changing || session.importing || session.managingModel != nil {
@@ -439,11 +477,21 @@ final class FloatingPanel: NSPanel {
                 in: session.lang))
             return .terminateCancel
         }
-        guard session.active else { return .terminateNow }
+        guard session.active else {
+            session.rag.shutdownSync()
+            MLXSpeech.unloadAllSync()
+            return .terminateNow
+        }
         Task {
+            await session.rag.shutdown()
+            MLXSpeech.unloadAllSync()
             await session.stop(); sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        session.rag.shutdownSync()
+        MLXSpeech.unloadAllSync()
     }
     private func makeMenu() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -881,6 +929,385 @@ final class FloatingPanel: NSPanel {
                     "historyRemoved=\(hiddenRecord && keptFile) folderTrashed=\(!FileManager.default.fileExists(atPath: discarded.folder.path))"
                 )
             } catch { print("archiveTestError", error) }
+            NSApp.terminate(nil)
+        }
+
+        private func renderShowcase(_ dir: String) async {
+            let outRoot = URL(fileURLWithPath: dir, isDirectory: true)
+            try? FileManager.default.createDirectory(at: outRoot, withIntermediateDirectories: true)
+
+            func saveView(_ view: NSView, _ name: String, darkBackdrop: Bool = false) {
+                view.layoutSubtreeIfNeeded()
+                view.displayIfNeeded()
+                let bounds = view.bounds
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+                view.cacheDisplay(in: bounds, to: rep)
+
+                let finalRep: NSBitmapImageRep
+                if darkBackdrop {
+                    let scale = view.window?.backingScaleFactor ?? 2.0
+                    let pxW = Int(bounds.width * scale)
+                    let pxH = Int(bounds.height * scale)
+                    if let canvas = NSBitmapImageRep(
+                        bitmapDataPlanes: nil, pixelsWide: pxW, pixelsHigh: pxH,
+                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                    ) {
+                        canvas.size = bounds.size
+                        NSGraphicsContext.saveGraphicsState()
+                        if let ctx = NSGraphicsContext(bitmapImageRep: canvas) {
+                            NSGraphicsContext.current = ctx
+                            let path = NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16)
+                            NSColor(calibratedRed: 0.14, green: 0.15, blue: 0.17, alpha: 1.0).setFill()
+                            path.fill()
+                            rep.draw(in: bounds)
+                        }
+                        NSGraphicsContext.restoreGraphicsState()
+                        finalRep = canvas
+                    } else {
+                        finalRep = rep
+                    }
+                } else {
+                    finalRep = rep
+                }
+                try? finalRep.representation(using: .png, properties: [:])?.write(
+                    to: outRoot.appendingPathComponent("\(name).png"))
+            }
+
+            func saveWindow(_ window: NSWindow, _ name: String) async {
+                window.sharingType = .readOnly
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                try? await Task.sleep(for: .milliseconds(350))
+                if let cv = window.contentView {
+                    saveView(cv, name)
+                }
+            }
+
+            func scrollAllScrollViewsToBottom(in root: NSView) {
+                func visit(_ v: NSView) {
+                    if let sv = v as? NSScrollView, let doc = sv.documentView {
+                        let maxY = max(0, doc.bounds.height - sv.contentView.bounds.height)
+                        doc.scroll(NSPoint(x: 0, y: doc.isFlipped ? maxY : 0))
+                        sv.reflectScrolledClipView(sv.contentView)
+                    }
+                    for sub in v.subviews { visit(sub) }
+                }
+                visit(root)
+            }
+
+            // Force clean light macOS Aqua appearance & 100% English UI for README screenshots.
+            NSApp.appearance = NSAppearance(named: .aqua)
+            var s = Settings()
+            s.uiLanguage = .en
+            s.replyLanguage = ""
+            s.mode = .both
+            s.asr = .mlx
+            s.backupASR = .apple
+            s.translator = .apple
+            s.windowTranslation = true
+            s.translatedLines = 2
+            s.lines = 2
+            s.fontSize = 15
+            s.subtitleFontSize = 19
+            s.light = false
+            s.opacity = 0.94
+            s.stealth = false
+            s.echoCancellation = true
+            s.ragModuleEnabled = true
+            s.ragDefaultOnInMeeting = true
+            s.ragIncludePastMeetings = true
+            s.ragEmbeddingModel = RAGCatalog.defaultLocalEmbedding
+            s.ragChunking = ChunkingConfig(targetChars: 1400)
+            s.ragRerank = RerankConfig(mode: .builtIn)
+            s.routes = [
+                ModelRoute(provider: .gemini, model: "gemini-2.5-flash", enabled: true),
+                ModelRoute(provider: .openai, model: "gpt-4o", enabled: true),
+                ModelRoute(provider: .anthropic, model: "claude-sonnet-4-6", enabled: true),
+                ModelRoute(provider: .deepseek, model: "deepseek-chat", enabled: true),
+                ModelRoute(provider: .custom, model: "qwen3:14b", enabled: true),
+            ]
+            s.preferredRoute = s.routes[0].id
+            session.settings = s
+            L10n.current = .en
+
+            // Seed realistic sandboxed English RAG projects & real SQLite databases.
+            let docsBase = URL(fileURLWithPath: "/tmp/DemoDocs", isDirectory: true)
+            let docsDir1 = docsBase.appendingPathComponent("CloudArchitecture", isDirectory: true)
+            let docsDir2 = docsBase.appendingPathComponent("InterviewPrep", isDirectory: true)
+            try? FileManager.default.removeItem(at: docsBase)
+            try? FileManager.default.createDirectory(at: docsDir1, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: docsDir2, withIntermediateDirectories: true)
+            let doc1Text = """
+                # Redis Sentinel Failover SLA
+                Production webhook processing requires Redis Sentinel automatic failover to complete within 120ms p99 for cached read traffic and under 3 seconds for primary promotion.
+
+                ## Retry & Exponential Backoff Policy
+                All downstream workers must implement bounded exponential backoff starting at 50ms with full jitter (cap 2.0s, max 4 attempts) so thundering herds never saturate the newly promoted primary node.
+                """
+            let doc2Text = """
+                # API Rate Limiting & Token Bucket
+                Public GraphQL and REST gateways enforce a sliding token bucket of 1,200 requests per minute per tenant with burst capacity of 180 requests. Internal service-to-service traffic carries signed mTLS identities and bypasses tenant buckets.
+                """
+            let doc3Text = """
+                # Deployment & Canary Rollout Runbook
+                Every production release deploys to 5% canary traffic for 15 minutes. Automated rollback triggers immediately if HTTP 5xx exceeds 0.3% or p99 latency regresses by more than 25% against the baseline cohort.
+                """
+            let doc4Text = """
+                # System Design Talking Points
+                Led migration of payment settlement pipeline from synchronous RPC to idempotent Kafka event logs, cutting peak p99 latency from 480ms to 64ms across 40M daily events.
+                """
+            try? doc1Text.write(to: docsDir1.appendingPathComponent("redis-failover-sla.md"), atomically: true, encoding: .utf8)
+            try? doc2Text.write(to: docsDir1.appendingPathComponent("api-rate-limits.md"), atomically: true, encoding: .utf8)
+            try? doc3Text.write(to: docsDir1.appendingPathComponent("deployment-runbook.md"), atomically: true, encoding: .utf8)
+            try? doc4Text.write(to: docsDir2.appendingPathComponent("system-design-notes.md"), atomically: true, encoding: .utf8)
+
+            let spec = RAGCatalog.defaultLocalEmbedding
+            let unitVec = VectorMath.normalize([Float](repeating: 0.1, count: spec.dimensions)) ?? [Float](repeating: 0.03, count: spec.dimensions)
+            if let proj1 = try? session.rag.engine.createProject(name: "Cloud Architecture", folderPaths: [docsDir1.path]),
+                let proj2 = try? session.rag.engine.createProject(name: "Interview Prep", folderPaths: [docsDir2.path])
+            {
+                try? session.rag.engine.indexer.ensureModelSpace(spec: spec)
+                for (proj, files) in [
+                    (proj1, [("redis-failover-sla.md", doc1Text), ("api-rate-limits.md", doc2Text), ("deployment-runbook.md", doc3Text)]),
+                    (proj2, [("system-design-notes.md", doc4Text)]),
+                ] {
+                    let dbURL = session.rag.engine.indexer.projectDatabaseURL(projectId: proj.id, spaceKey: spec.spaceKey)
+                    if let store = try? session.rag.engine.indexer.store(at: dbURL, spaceKey: spec.spaceKey, dimensions: spec.dimensions) {
+                        for (fname, content) in files {
+                            let fullPath = URL(fileURLWithPath: proj.folderPaths[0]).appendingPathComponent(fname).path
+                            let chunks = TextChunker.chunkDocument(
+                                sourceId: fname, sourceName: fname,
+                                sections: [ExtractedSection(locator: "", text: content)],
+                                isMarkdown: true, isCode: false
+                            )
+                            let rec = IndexedFileRecord(
+                                relativePath: fname, absolutePath: fullPath, mtime: Date().timeIntervalSince1970,
+                                size: Int64(content.utf8.count), sha256: DocumentExtractor.sha256String(content),
+                                status: .ready, chunkCount: chunks.count
+                            )
+                            try? store.upsertFile(rec, chunks: chunks.map { ($0, unitVec) })
+                        }
+                        try? store.setMetaValue("1400", for: "chunk_target_chars")
+                    }
+                }
+                let mDB = session.rag.engine.indexer.meetingsDatabaseURL(spaceKey: spec.spaceKey)
+                if let ms = try? session.rag.engine.indexer.store(at: mDB, spaceKey: spec.spaceKey, dimensions: spec.dimensions) {
+                    let draftChunk = ChunkDraft(
+                        sourceKind: .meetingSummary, sourceId: "demo-m1", sourceName: "Q4 Architecture Review",
+                        locator: "Summary · Action Items", chunkIndex: 0,
+                        text: "Agreed on 120ms Redis failover SLA and full-jitter exponential backoff before Q4 launch.",
+                        timestamp: Date().addingTimeInterval(-86400)
+                    )
+                    let mRec = IndexedFileRecord(
+                        relativePath: "demo-m1", absolutePath: "demo-m1", mtime: Date().timeIntervalSince1970,
+                        size: 120, sha256: "demo", status: .ready, chunkCount: 1
+                    )
+                    try? ms.upsertFile(mRec, chunks: [(draftChunk, unitVec)])
+                }
+                session.settings.ragSelectedProjectID = proj1.id
+            }
+
+            // Seed a realistic saved meeting with audio waveform, transcript, and summary for History view.
+            var savedMeeting = Meeting(title: "Q4 Architecture & Failover Review", mode: .both)
+            savedMeeting.generatedTitle = "Q4 Architecture & Failover Review"
+            savedMeeting.context = "Discuss Redis Sentinel failover SLA, exponential backoff jitter, and Q4 canary rollout thresholds."
+            savedMeeting.summary = """
+                ## Key Decisions
+                - Confirmed Redis Sentinel failover target: **< 120ms p99** cached reads and **< 3s** primary promotion.
+                - Standardized bounded exponential backoff with **full jitter** (50ms base, 2.0s cap, max 4 retries).
+                - Canary rollouts will hold at 5% traffic for 15 minutes with automatic rollback above 0.3% HTTP 5xx.
+
+                ## Action Items
+                - **Alex:** Publish the updated failover runbook and verify staging chaos tests by Friday.
+                - **Elena:** Roll out the jittered retry middleware across payment and webhook workers.
+                """
+            savedMeeting.end = savedMeeting.start.addingTimeInterval(1840)
+            if (try? Store.create(&savedMeeting)) != nil {
+                let sampleCount = 16_000 * 6
+                var pcm = [Int16](repeating: 0, count: sampleCount)
+                for i in 0..<sampleCount {
+                    let t = Double(i) / 16_000.0
+                    let env = 0.25 + 0.75 * abs(sin(t * 2.4)) * abs(cos(t * 0.7))
+                    pcm[i] = Int16(sin(t * 2 * .pi * 310) * 18_000 * env)
+                }
+                let rawPCM = pcm.withUnsafeBytes { Data($0) }
+                let wav = Data.wavHeader(rawPCM.count) + rawPCM
+                try? wav.write(to: savedMeeting.audio(.system))
+                try? wav.write(to: savedMeeting.audio(.mic))
+
+                let demoLines: [Line] = [
+                    Line(time: 0.6, speaker: "Other", text: "Let's walk through our Q4 reliability targets before we freeze the release branch."),
+                    Line(time: 1.9, speaker: "Me", text: "Sounds good — our Redis Sentinel failover SLA is capped at 120 milliseconds p99 for read cache and under 3 seconds for promotion."),
+                    Line(time: 3.4, speaker: "Other", text: "What about downstream retry storms right after a failover event?"),
+                    Line(time: 4.8, speaker: "Me", text: "Every worker uses bounded exponential backoff starting at 50ms with full jitter up to 2 seconds and 4 max attempts."),
+                ]
+                for ln in demoLines { try? Store.append(ln, "transcript", savedMeeting) }
+                try? Store.save(savedMeeting)
+                session.refresh()
+            }
+
+            session.draft.title = "Weekly Staff Engineering Sync"
+            session.draft.context = "Agenda: Redis Sentinel failover SLA, retry jitter policy, and Q4 canary rollout thresholds."
+            session.draft.files = [
+                Attachment(name: "Q4-Architecture-Proposal.pdf", text: "Redis failover architecture overview..."),
+            ]
+
+            session.rag.applyShowcaseState(
+                runtimeInstalled: true,
+                installedLocalEmbeddings: ["qwen3-embedding-0.6b-q4"],
+                installedLocalRerankers: ["bge-reranker-v2-m3-q4"],
+                testQuery: "Redis failover SLA and exponential backoff",
+                testSummary: "2 hits · L0 RRF · 6 ms",
+                testSnippets: [
+                    RAGSnippet(
+                        sourceName: "redis-failover-sla.md",
+                        locator: "Retry & Exponential Backoff Policy",
+                        sourceKind: .document,
+                        text: "Retry & Exponential Backoff Policy\nAll downstream workers must implement bounded exponential backoff starting at 50ms with full jitter (cap 2.0s, max 4 attempts) so thundering herds never saturate the newly promoted primary node.\n\nProduction webhook processing requires Redis Sentinel automatic failover to complete within 120ms p99 for cached read traffic and under 3 seconds for primary promotion.",
+                        score: 0.942
+                    ),
+                    RAGSnippet(
+                        sourceName: "Q4 Architecture Review",
+                        locator: "Summary · Action Items",
+                        sourceKind: .meetingSummary,
+                        text: "Q4 Architecture Review — Summary · Action Items\nAgreed on 120ms Redis failover SLA and full-jitter exponential backoff before Q4 launch. Automated canary rollback triggers immediately if HTTP 5xx exceeds 0.3%.",
+                        score: 0.876
+                    ),
+                ]
+            )
+            session.rag.refresh(settings: session.settings)
+
+            // 1. Main Window: Meeting (Home)
+            main.setContentSize(NSSize(width: 1020, height: 740))
+            main.center()
+            session.page = .home
+            showMain()
+            try? await Task.sleep(for: .milliseconds(500))
+            await saveWindow(main, "home")
+
+            // 2. Main Window: Documents (Micro-RAG + Full Scrollable Search Test)
+            main.setContentSize(NSSize(width: 1020, height: 920))
+            main.center()
+            session.page = .documents
+            try? await Task.sleep(for: .milliseconds(500))
+            await saveWindow(main, "documents")
+
+            // 3. RAG Models & Rerank Configuration Sheet
+            let sheetWin = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 560),
+                styleMask: [.titled, .closable], backing: .buffered, defer: false
+            )
+            sheetWin.title = "Embedding & Rerank Settings"
+            sheetWin.appearance = NSAppearance(named: .aqua)
+            sheetWin.contentView = NSHostingView(rootView: RAGModelConfigSheet(s: session, coordinator: session.rag) {})
+            sheetWin.center()
+            try? await Task.sleep(for: .milliseconds(400))
+            await saveWindow(sheetWin, "rag-models")
+            sheetWin.orderOut(nil)
+
+            // 4. Main Window: History Detail (Synced Lyrics + Waveform + Summary)
+            main.setContentSize(NSSize(width: 1020, height: 700))
+            main.center()
+            main.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            if let first = session.archives.first {
+                do {
+                    let testPlayer = try AVAudioPlayer(contentsOf: first.audio(.system))
+                    print("showcase: testPlayer duration=\(testPlayer.duration)")
+                } catch {
+                    print("showcase: testPlayer error=\(error)")
+                }
+                session.meeting = nil
+                session.page = .history
+                session.detail = false
+                try? await Task.sleep(for: .milliseconds(200))
+                session.open(first)
+                try? await Task.sleep(for: .milliseconds(900))
+                await saveWindow(main, "history")
+            }
+
+            // 5. Main Window: Settings -> General (top + scrolled bottom showing RAG & Auto-Update), Panel (Stealth), Speech, Models
+            main.setContentSize(NSSize(width: 1020, height: 740))
+            main.center()
+            session.page = .settings
+            session.prefTab = .general
+            try? await Task.sleep(for: .milliseconds(450))
+            await saveWindow(main, "settings-general")
+            if let cv = main.contentView {
+                scrollAllScrollViewsToBottom(in: cv)
+                try? await Task.sleep(for: .milliseconds(300))
+                await saveWindow(main, "settings-updates")
+            }
+
+            main.setContentSize(NSSize(width: 1020, height: 700))
+            main.center()
+            session.prefTab = .appearance
+            try? await Task.sleep(for: .milliseconds(450))
+            await saveWindow(main, "settings-panel")
+
+            session.prefTab = .speech
+            try? await Task.sleep(for: .milliseconds(1000))
+            await saveWindow(main, "settings-speech")
+
+            session.prefTab = .models
+            try? await Task.sleep(for: .milliseconds(450))
+            await saveWindow(main, "settings-models")
+
+            // 6. Floating Meeting Panel (Dark Mode + Stealth + RAG ON + Citations + Code Answer)
+            session.meeting = savedMeeting
+            session.recording = true
+            session.elapsed = 148
+            session.levels = [.system: 0.65, .mic: 0.38]
+            session.silent = []
+            session.webSearch = false
+            session.ragSearch = true
+            session.settings.stealth = true
+            session.lines = [
+                Line(time: 142, speaker: "Other", text: "What's our Redis failover SLA, and how should workers handle retries right after primary promotion?")
+            ]
+            session.translations = [
+                Line(time: 143, speaker: "System Translation", text: "Quel est notre SLA de basculement Redis, et comment les workers doivent-ils gérer les tentatives après promotion ?")
+            ]
+            session.replies = [
+                Reply(
+                    question: "What Should I Say",
+                    answer: """
+                        Our failover SLA is **under 120ms p99** for cached reads and **under 3 seconds** for primary promotion. To prevent retry storms on the new primary, every worker uses bounded exponential backoff with **full jitter** (50ms base, 2.0s cap, max 4 attempts):
+
+                        ```python
+                        import random, time
+
+                        def retry_backoff(attempt: int, base: float = 0.05, cap: float = 2.0) -> None:
+                            delay = min(cap, base * (2 ** attempt))
+                            time.sleep(random.uniform(0, delay))
+                        ```
+                        """,
+                    model: "Gemini · gemini-2.5-flash · RAG",
+                    ragCitations: [
+                        "redis-failover-sla.md (Retry & Exponential Backoff Policy)",
+                        "Q4 Architecture Review (Summary · Action Items)",
+                    ]
+                )
+            ]
+            panel.setContentSize(NSSize(width: 720, height: 505))
+            showOverlay()
+            try? await Task.sleep(for: .milliseconds(650))
+            saveView(panel.contentView!, "panel", darkBackdrop: true)
+
+            // 7. Standalone Floating Bilingual Captions Mode (English UI)
+            session.settings.subtitles = true
+            subtitles.setContentSize(NSSize(width: 780, height: 155))
+            showOverlay()
+            try? await Task.sleep(for: .milliseconds(550))
+            saveView(subtitles.contentView!, "subtitles", darkBackdrop: true)
+
+            try? FileManager.default.removeItem(at: docsBase)
+            session.settings.subtitles = false
+            session.settings.stealth = false
+            session.recording = false
             NSApp.terminate(nil)
         }
     #endif

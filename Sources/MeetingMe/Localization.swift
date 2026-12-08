@@ -11,13 +11,15 @@ enum AppLanguage: String, CaseIterable, Codable, Identifiable {
 
     var resolved: AppLanguage {
         if self != .system { return self }
-        for code in Locale.preferredLanguages {
-            let lower = code.lowercased()
-            if lower.hasPrefix("zh") { return .zh }
-            if lower.hasPrefix("fr") { return .fr }
-            if lower.hasPrefix("es") { return .es }
-            if lower.hasPrefix("en") { return .en }
-        }
+        return Self.resolveSystem(preferredLanguages: Locale.preferredLanguages)
+    }
+
+    static func resolveSystem(preferredLanguages: [String]) -> AppLanguage {
+        guard let primary = preferredLanguages.first?.lowercased() else { return .en }
+        if primary.hasPrefix("zh") { return .zh }
+        if primary.hasPrefix("en") { return .en }
+        if primary.hasPrefix("fr") { return .fr }
+        if primary.hasPrefix("es") { return .es }
         return .en
     }
 

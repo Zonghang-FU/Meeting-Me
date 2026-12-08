@@ -89,6 +89,27 @@ Cliquez sur une date pour plier/déplier ; la **suppression par lot** permet d�
 - Chaque canal actif enregistre un WAV mono 16 kHz (~115 Mo/heure). Transcriptions, traductions et réponses sont écrites au fil de l’eau.
 - Les comptes rendus n’envoient que la transcription brute horodatée (jamais vos questions privées ni notes de contexte).
 
+## Base documentaire locale (Micro-RAG · v2.0)
+
+- **Module indépendant désactivable** : désactivé par défaut (0 processus, 0 mémoire). Activez-le dans l’onglet **Documents** ; le couper libère immédiatement toute ressource.
+- **Isolation par Projet et par Modèle** : stocké dans `~/Documents/Meeting Me/Embedding/<modèle>/` (SQLite3 FTS5 + Accelerate vDSP, zéro dépendance). Supprimer un projet supprime aussi ses bases vectorielles.
+- **Embeddings & Rerank 3 niveaux** : GGUF local (`llama-server` Metal sans Python/`uv` + `Qwen3-Embedding-0.6B`), Ollama local (`/api/embed`) ou API en ligne ; Rerank **L0 RRF intégré**, **L1 API en ligne** ou **L2 GGUF local** (`bge-reranker-v2-m3`) avec repli automatique à 1,2 s.
+- **Réunions passées & bouton RAG flottant** : le bouton **`📚 RAG`** à côté de `🌐 Web` dans la fenêtre flottante n’interroge vos documents et réunions passées que lorsqu’il est activé.
+
+## Mises à jour GitHub automatiques (v2.0)
+
+Dans **Réglages → Général → Mise à jour**, vérifiez les nouvelles versions sur GitHub (vérification silencieuse toutes les 24 h, jamais de popup en mode discret) et mettez à jour automatiquement avec vérification SHA-256 et `codesign` (installez d’abord `Meeting Me.app` dans `/Applications`).
+
+<a id="mlx-uv-troubleshooting"></a>
+## Dépannage `uv` pour la transcription locale MLX
+
+Pour rester léger, Meeting Me n’embarque pas `uv`. Lors du téléchargement d’un modèle MLX, `uv` est téléchargé à la demande depuis GitHub (`astral-sh/uv`) avec vérification SHA-256 dans `~/Meeting Me/Runtime/bin/uv`. En cas d’échec réseau, installez-le manuellement puis relancez le téléchargement :
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# ou : brew install uv
+```
+
 ## Vérification Google Meet & tests de régression
 
 Testez sur un appel vide les transitions micro intégré ↔ casque et vérifiez le partage d’écran (plein écran, fenêtre, onglet) dans chaque mode.

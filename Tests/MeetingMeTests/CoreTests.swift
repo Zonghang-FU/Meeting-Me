@@ -1,5 +1,6 @@
 import AVFoundation
 import Carbon.HIToolbox
+import MeetingMeRAG
 import XCTest
 
 @testable import MeetingMe
@@ -1023,5 +1024,106 @@ final class ReliabilityTests: XCTestCase {
                 warn: { XCTFail($0) })
             XCTAssertTrue(output.lowercased().contains("project"), backend.rawValue)
         }
+    }
+    func testAppUpdaterVersionComparisonReleaseParsingAndBundleGuard() throws {
+        XCTAssertEqual(AppUpdater.compareVersions("2.0", "1.7"), .orderedDescending)
+        XCTAssertEqual(AppUpdater.compareVersions("v2.10", "v2.2"), .orderedDescending)
+        XCTAssertEqual(AppUpdater.compareVersions("v2.0.0", "2.0"), .orderedSame)
+        XCTAssertEqual(AppUpdater.compareVersions("1.7.5", "2.0"), .orderedAscending)
+
+        let payload = Data("""
+        {
+          "tag_name": "v2.1",
+          "name": "Meeting Me 2.1",
+          "body": "- Improved RAG",
+          "html_url": "https://github.com/Zonghang-FU/Meeting-Me/releases/tag/v2.1",
+          "assets": [
+            {
+              "name": "Meeting-Me-v2.1-macOS-arm64.dmg",
+              "size": 15000000,
+              "browser_download_url": "https://example.com/app.dmg"
+            },
+            {
+              "name": "Meeting-Me-v2.1-macOS-arm64.zip",
+              "size": 14000000,
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "browser_download_url": "https://example.com/app.zip"
+            }
+          ]
+        }
+        """.utf8)
+        let release = try AppUpdater.parseRelease(data: payload)
+        XCTAssertEqual(release.version, "2.1")
+        XCTAssertEqual(release.zipAssetName, "Meeting-Me-v2.1-macOS-arm64.zip")
+        XCTAssertEqual(release.zipDigestSHA256?.count, 64)
+
+        XCTAssertFalse(AppUpdater.isWritableAppBundle(bundleURL: URL(fileURLWithPath: "/Volumes/Meeting Me/Meeting Me.app")))
+        XCTAssertFalse(AppUpdater.isWritableAppBundle(bundleURL: URL(fileURLWithPath: "/tmp/project/.build/debug/MeetingMe")))
+        XCTAssertFalse(AppUpdater.isWritableAppBundle(bundleURL: URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/abc/d/Meeting Me.app")))
+    }
+    func testMLXInstallFailureClassificationNeverMentionsRepoScript() {
+        let uvErr = MLXSpeech.classifyInstallFailure(status: 2, stderr: "[UV_DOWNLOAD_FAILED] timeout", in: .zh)
+        XCTAssertTrue(uvErr.contains("uv"))
+        XCTAssertFalse(uvErr.contains("scripts/install-mlx.sh"))
+
+        let envErr = MLXSpeech.classifyInstallFailure(status: 4, stderr: "[MLX_ENV_FAILED] pip failed", in: .en)
+        XCTAssertTrue(envErr.contains("Python/MLX"))
+        XCTAssertFalse(envErr.contains("scripts/install-mlx.sh"))
+
+        let guideZH = MLXSpeech.guideURL(in: .zh).absoluteString
+        let guideEN = MLXSpeech.guideURL(in: .en).absoluteString
+        XCTAssertTrue(guideZH.contains("GUIDE.md#mlx-uv-troubleshooting"))
+        XCTAssertTrue(guideEN.contains("GUIDE.en.md#mlx-uv-troubleshooting"))
+    }
+    func testPromptInjectsRAGSnippetsWithoutMutatingPriorTurns() throws {
+        var s = Settings()
+        s.uiLanguage = .en
+        let m = Meeting(title: "Design Sync")
+        let lines = [Line(time: 10, speaker: "Them", text: "What is our SLA target?")]
+        let snippet = RAGSnippet(
+            sourceName: "sla.md",
+            locator: "Latency",
+            sourceKind: .document,
+            text: "Webhook p99 latency must remain below 120ms.",
+            score: 0.92
+        )
+        let prompt = try Prompt(.chat, settings: s, meeting: m, lines: lines, history: [], question: "What is our SLA?", ragSnippets: [snippet])
+        XCTAssertTrue(prompt.user.contains("rag_context"))
+        XCTAssertTrue(prompt.user.contains("sla.md (Latency)"))
+        XCTAssertTrue(prompt.user.contains("120ms"))
+        XCTAssertFalse(prompt.system.contains("120ms"))
+
+        let plain = try Prompt(.chat, settings: s, meeting: m, lines: lines, history: [], question: "What is our SLA?")
+        XCTAssertFalse(plain.user.contains("rag_context"))
+    }
+    func testSystemLanguageDefaultsToEnglishWhenUnsupported() {
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["zh-Hans-CN", "en-US"]), .zh)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["en-GB"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["fr-FR", "en-US"]), .fr)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["es-ES", "en-US"]), .es)
+        // Unsupported primary languages must default to English, even if a secondary supported language exists.
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ja-JP", "zh-Hans-JP"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["de-DE", "fr-FR"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ko-KR"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: []), .en)
+    }
+    func testAppUpdaterRejectsNonHTTPSURLs() {
+        let insecureHTML = Data("""
+        {"tag_name":"v2.1","html_url":"http://example.com/release","assets":[]}
+        """.utf8)
+        XCTAssertThrowsError(try AppUpdater.parseRelease(data: insecureHTML))
+
+        let insecureAsset = Data("""
+        {
+          "tag_name": "v2.1",
+          "html_url": "https://github.com/Zonghang-FU/Meeting-Me/releases/tag/v2.1",
+          "assets": [
+            {"name": "Meeting-Me-v2.1-macOS-arm64.zip", "size": 1000, "browser_download_url": "http://evil.example/app.zip"}
+          ]
+        }
+        """.utf8)
+        let parsed = try? AppUpdater.parseRelease(data: insecureAsset)
+        XCTAssertNotNil(parsed)
+        XCTAssertNil(parsed?.zipAssetURL)
     }
 }

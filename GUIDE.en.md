@@ -111,6 +111,39 @@ The Home screen supports importing local audio/video files, normalizing them int
 4. Review the saved recording afterward to verify dual-track transcripts, timestamps, and waveforms around each switch.
 5. Test screen sharing with a non-sensitive window across Normal, Stealth, Click-Through, Brief Hide restore, and Space switches—checking full-screen, single-window, and tab sharing separately.
 
+## Local Document Knowledge Base (Micro-RAG · v2.0)
+
+- **Fully Isolated & Toggleable**: The RAG module is off by default (0 background processes, 0 extra memory). Open **Documents** in the left sidebar to enable it; disabling it immediately shuts down local workers and hides RAG controls from the floating panel.
+- **Per-Project Isolation**: Create independent Projects, link multiple folders per Project (PDF with scanned-PDF detection, DOCX/RTF, Markdown, code, and plain text). Deleting a Project deletes its corresponding vector databases across all models.
+- **Model-Partitioned Vector Storage**: Databases live under `~/Documents/Meeting Me/Embedding/<model-space>/` (pure Swift `SQLite3 FTS5` + `Accelerate vDSP`, zero external dependencies). Only one embedding model is active at a time; switching models prompts you to build an index for the new model first.
+- **Local & Online Embeddings**:
+  - **Local GGUF (Route A · Recommended)**: Downloads standalone Metal `llama-server` (~20 MB, zero Python/`uv`) + single-file GGUF (default `Qwen3-Embedding-0.6B`, ~396 MB) on demand into `~/Meeting Me/`, auto-unloading after 5 minutes idle.
+  - **Local Ollama (Route C)**: Discovers local Ollama models and calls `/api/embed` directly.
+  - **Online APIs**: Reuses saved keys (OpenAI, Gemini, OpenRouter, NVIDIA NIM, compatible endpoints) with a pre-index file/token preview confirmation.
+- **3-Tier Rerank (1.2s Timeout Fallback)**: **L0 Built-in RRF** (default, <1 ms), **L1 Online Rerank API** (OpenRouter / NVIDIA / Jina / Voyage / Cohere), and **L2 Local GGUF** (`bge-reranker-v2-m3` reusing the same `llama-server`).
+- **Past Meetings & Floating Panel Switch**: Optionally index past meetings (summaries + exchange-chunked transcripts only; never indexes AI replies and excludes the live meeting). In the floating panel, a **`📚 RAG`** toggle sits right next to `🌐 Web`—**RAG only runs when switched ON**; leaving it OFF keeps normal answer latency untouched.
+
+## Automatic Updates from GitHub (v2.0)
+
+Open **Settings → General → Software Update** to check GitHub Releases manually or enable quiet background checks on launch (throttled to once every 24 hours; never pops up in Stealth Mode). Clicking **Update & Relaunch** downloads the release ZIP, verifies SHA-256 and `codesign`, atomically replaces `Meeting Me.app` (with rollback on failure), and relaunches (move the app into `/Applications` first).
+
+<a id="mlx-uv-troubleshooting"></a>
+## MLX Local STT `uv` Installation & Troubleshooting
+
+To stay ultra-lite, Meeting Me does not bundle `uv`. When downloading an MLX local speech model (`Nemotron 3.5 · MLX` or `Qwen3-ASR`), the installer checks for an existing `uv` binary and otherwise downloads the official standalone release with SHA-256 verification from `astral-sh/uv` on GitHub into `~/Meeting Me/Runtime/bin/uv`.
+
+If automatic download fails due to network/proxy restrictions, install `uv` manually in Terminal and retry inside Meeting Me:
+
+```sh
+# Option 1: Official installer
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Option 2: Homebrew
+brew install uv
+```
+
+If GitHub or Hugging Face is unreachable, configure a proxy or use **Nemotron 3.5 · Core ML** / **Apple Speech (macOS 26+)** / any online STT engine (none of which require `uv`).
+
 ## Regression Testing
 
 `swift test` runs all standalone unit tests. On macOS 26+ with English Apple Speech and EN→ZH offline translation packs installed, provide a 16 kHz mono Int16 PCM clip containing the word `project` to run full local integration and benchmark tests:

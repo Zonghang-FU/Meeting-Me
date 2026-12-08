@@ -111,6 +111,39 @@ swift test -j 6
 4. 结束后在记录中逐段回放，核对切换前后两路转录、时间与波形。硬件重连期间的真实声音无法从静音补位中恢复。
 5. 另用无敏感内容的测试窗口核对共享。分别在普通、隐身、直通、限时恢复、切换桌面后查看接收端。整屏、单窗口、标签页应分别验证。
 
+## 本地文档知识库（Micro-RAG · v2.0）
+
+- **独立可完全关闭**：RAG 模块默认关闭，不启动任何本地推理进程、不占用额外内存；需要时点击左侧边栏 **「文档」** 一键开启，关闭后立刻恢复纯净 Lite 状态。
+- **多项目独立建库**：可创建多个独立 Project，每个 Project 支持绑定多个本地文件夹（支持 PDF、Word/RTF、Markdown、代码与纯文本，自动识别无文字扫描版 PDF）。删除项目时会同步删除所有模型下对应的向量数据库。
+- **按模型严格隔离存储**：向量库保存在 `~/Documents/Meeting Me/Embedding/<模型空间>/`，同一时间仅激活 1 个向量模型；切换到新模型时会提示先为当前模型建立索引，避免向量空间污染。
+- **本地与在线 Embedding**：
+  - **本地 GGUF（路线 A · 推荐）**：按需从 GitHub Releases 下载轻量 `llama-server`（~20 MB，免 Python/uv）与单文件模型（主力 `Qwen3-Embedding-0.6B` ~396 MB）至 `~/Meeting Me/`，空闲 5 分钟自动退出释放全部内存；
+  - **本机 Ollama（路线 C）**：自动扫描本机 Ollama 模型直连 `/api/embed`；
+  - **在线模型**：复用「设置 → 密钥」中已保存的 OpenAI、Gemini、OpenRouter、NVIDIA NIM 等密钥，建库前会先展示文件数与预估 Token 防误烧额度。
+- **三档 Rerank 精排（1.2 秒超时熔断保底）**：默认 **L0 内置 RRF + 核心词覆盖**（0 开销）；可选 **L1 在线 Rerank API**（OpenRouter / NVIDIA / Jina / Voyage / Cohere）或 **L2 本地 GGUF**（复用同一个 `llama-server --reranking` 跑 `bge-reranker-v2-m3`）。
+- **历史会议背景 & 小窗按需开关**：支持独立同步历史会议（仅索引总结与转录，不索引 AI 历史回答并自动排除当前会议）。会议悬浮小窗在 `🌐 联网` 旁提供独立的 **`📚 RAG`** 开关——**只有点亮后提问才会触发知识库检索**，未点开完全走原版极速回答；点右侧小箭头可弹出受隐身保护的快捷菜单切换项目。
+
+## 自动检查更新（v2.0）
+
+在 **设置 → 通用 → 软件更新** 可开启启动时静默检查（每 24 小时一次，隐身模式下绝不弹窗）或手动点击「检查更新」。发现 GitHub 新版本后可一键下载、核验 SHA-256 与代码签名并自动替换重启应用（请先将 `Meeting Me.app` 放入 `/Applications` 目录）。
+
+<a id="mlx-uv-troubleshooting"></a>
+## MLX 本地转录 `uv` 安装与排查
+
+为保持软件轻量，Meeting Me 不内置 `uv`。首次下载 MLX 本地转录模型（`Nemotron 3.5 · MLX`、`Qwen3-ASR`）时，应用会自动检测本机是否已有 `uv`；若未安装，会自动从 `astral-sh/uv` GitHub Releases 按需下载静态二进制并做 SHA-256 校验，存放至 `~/Meeting Me/Runtime/bin/uv`。
+
+如果因网络或代理原因自动下载失败，可在「终端」手动安装 `uv` 后回到应用重新点击下载：
+
+```sh
+# 方式一：官方安装脚本
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# 方式二：Homebrew
+brew install uv
+```
+
+若本机无法访问 GitHub 或 Hugging Face，请先配置系统代理，或改用无需 `uv` 的 **Nemotron 3.5 · Core ML** / **Apple Speech（macOS 26+）** / 任意在线转录服务。
+
 ## 回归测试
 
 `swift test` 默认运行独立单元测试。在 macOS 26+ 安装英语语音包和英译简中离线包后，可指定一段包含英文单词 `project` 的单声道 16 kHz Int16 PCM，运行本机双路识别和翻译集成测试：

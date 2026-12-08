@@ -4,11 +4,11 @@
 
 # Meeting Me
 
-**Tu copiloto IA gratuito y local para reuniones en Mac — ¡dile adiós a las suscripciones carísimas!** ✨
+**Tu copiloto IA gratuito y 100 % local para reuniones en Mac — nativo en Swift, cero suscripciones.** ✨
 
-Transcripción en vivo en tu GPU · Subtítulos bilingües · Preguntas con contexto real · Audio a texto al instante — 100 % nativo en tu Mac 🚀
+Transcripción en vivo en tu GPU · Subtítulos bilingües · Base documental Micro-RAG local · Preguntas con contexto real · Actualizaciones automáticas 🚀
 
-**💸 $0 Suscripción · 🕵️ Modo oculto gratis · ⚡ Minutos locales ilimitados · 🔐 Claves en el Llavero de macOS · 🌍 Interfaz y respuestas en 4 idiomas**
+**💸 $0 Suscripción · 🕵️ Modo oculto gratis · 📚 RAG local modular · ⚡ Minutos locales ilimitados · 🔐 Claves en el Llavero de macOS · 🌍 Interfaz y respuestas en 4 idiomas**
 
 ![macOS](docs/images/badges/macos.svg)
 ![Swift](docs/images/badges/swift.svg)
@@ -17,90 +17,138 @@ Transcripción en vivo en tu GPU · Subtítulos bilingües · Preguntas con cont
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía](GUIDE.es.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [✨ Funciones](#recorrido-completo-de-funciones) · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía completa](GUIDE.es.md)
 
-<img src="docs/images/panel.png" width="550" alt="Panel flotante de Meeting Me mostrando transcripción, traducción y una respuesta con código">
+<br>
+
+<img src="docs/images/panel.png" width="700" alt="Panel flotante de Meeting Me en modo oculto mostrando transcripción bilingüe, botón RAG activado, respuesta con código Python y citas RAG">
 
 </div>
 
-Sigue una reunión de dos horas en otro idioma con subtítulos súper fluidos, retrocede si te perdiste una frase y pulsa un atajo cuando te toque hablar: Meeting Me entiende toda la conversación y te prepara una respuesta natural apoyada en tus propios apuntes 💬 Al colgar, el audio por pistas, la transcripción con marcas de tiempo y el resumen se quedan guardados en tu Mac.
+Sigue una reunión de dos horas en otro idioma con subtítulos fluidos, retrocede si te pierdes una frase y pulsa un atajo cuando te toque hablar: Meeting Me entiende toda la conversación, consulta bajo demanda tu **base de conocimiento Micro-RAG local (documentos + reuniones pasadas)** y redacta una respuesta natural lista para decir en voz alta 💬 Al colgar, el audio por pistas, la transcripción horodatada y el resumen se quedan en tu Mac.
 
-**¡Todo puede funcionar 100 % en local sin gastar un céntimo!** Combina Apple Speech o MLX con la traducción sin conexión de Apple y Ollama en local: cero facturas de API y cero límites mensuales. Incluye interfaz completa en **español, inglés, francés y chino simplificado**: al cambiar el idioma, todos los prompts predeterminados y las respuestas de la IA cambian automáticamente al mismo idioma.
+**¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada. Incluye interfaz nativa en **español, inglés, francés y chino simplificado** (si tu idioma de macOS no está entre los cuatro, usa **inglés** automáticamente), con un idioma de respuesta IA (`{targetlanguage}`) independiente.
 
 ---
 
 ## 🔥 ¿Por qué Meeting Me en lugar del carísimo Cluely?
 
-[Cluely](https://cluely.com/pricing) es muy caro — especialmente su modo oculto (**Pro + Undetectability**), ¡que cuesta nada menos que **$249.99**! 💸
+[Cluely](https://cluely.com/pricing) es muy caro — especialmente su modo oculto (**Pro + Undetectability**), que cuesta **$249.99**! 💸
 
-Meeting Me incluye gratis protección de ventana, transcripción local en GPU Apple Silicon, subtítulos bilingües, prompts totalmente editables y asistente IA con contexto completo en una app nativa rapidísima por **$0**.
+Meeting Me incluye gratis protección al compartir pantalla, transcripción local en GPU Apple Silicon, subtítulos bilingües, base documental Micro-RAG modular, prompts editables y asistente IA con contexto completo en una app Mac nativa ligera por **$0**.
 
-| Lo que te importa | Meeting Me ✨ | [Planes de Cluely](https://cluely.com/pricing) |
+| Lo que te importa | Meeting Me 2.0 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
 | --- | --- | --- |
-| 🕵️ Modo oculto y protección | **¡Gratis e integrado!** Protección al compartir pantalla, ocultación rápida, paso de clic, icono del Dock y atajos propios | Muy caro — el modo oculto (**Pro + Undetectability**) cuesta **$249.99** |
-| ⏱️ Reuniones largas y preguntas sin parar | **Gratis, sin cuotas locales ni límites de minutos** | El plan Starter limita respuestas IA y notas; usarlo sin límites sale muy caro |
-| 🧠 Libertad total de modelos | **Tú mandas:** 100 % local gratis o con tus propias claves API | Atado a suscripciones mensuales de pago |
-| ✍️ Prompts y documentos | **Edita cada botón y prompt** y adjunta tantos PDF, docs, código o notas como quieras | Starter limita instrucciones personalizadas y archivos |
-| 🌍 Interfaz y respuestas multilingües | **ES / EN / FR / ZH integrados** — prompts y respuestas IA sincronizados | Valores alojados por defecto |
-| 🔐 Claves y privacidad | **Todas las claves API y cuentas de servicio de Google se leen y guardan mediante el Llavero de macOS (Keychain)**; archivos locales y cero bots en la llamada | Procesamiento en la nube |
+| 🕵️ Modo oculto y protección | **¡100 % gratis e integrado!** Protección de captura (`sharingType = .none`), ocultación breve, paso de clic y retención, icono del Dock, atajos globales | Muy caro — el modo oculto (**Pro + Undetectability**) cuesta **$249.99** |
+| 📚 Base documental Micro-RAG local | **Integrado y desactivable.** Indexa carpetas completas (PDF/DOCX/MD/Código) + reuniones pasadas con GGUF local, Ollama o APIs con rerank de 3 niveles | Limitado en Starter |
+| ⏱️ Reuniones largas y preguntas sin fin | **Gratis, sin cuotas locales ni límites de minutos** | Starter limita respuestas IA y notas |
+| 🧠 Libertad total de modelos | **Tú decides:** 100 % local gratis o tus claves en **12 proveedores IA** y **14 motores STT** | Atado a planes mensuales |
+| ✍️ Prompts e idioma de respuesta | **Edita cada botón y prompt**, con `{targetlanguage}` independiente y conmutación arrastrando modelos | Valores alojados por defecto |
+| 🔐 Privacidad y cero procesos residuales | **Bóveda única en el Llavero de macOS**, archivos locales, cero bots y cero procesos en segundo plano al salir | Procesamiento en la nube |
 
 > 💡 La protección de ventana depende de macOS y de tu app de videollamadas, por lo que no puede garantizar invisibilidad total en todas las grabaciones o al compartir pantalla completa. Compruébalo siempre desde el lado receptor.
 
 ---
 
-## ⚡ Rendimiento nativo en Mac que vuela
+## ⚡ Arquitectura nativa Mac ultraligera
 
-Hecho en **Swift, SwiftUI y Core Audio**, ocupa apenas **~14 MB** (modelos aparte bajo demanda). Nada de apps pesadas: si solo usas Apple Speech, ¡ni siquiera necesitas instalar Python ni MLX!
+Escrito en **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5 y Accelerate vDSP** en solo **~19 MB** — cero Electron, cero pesos incluidos, cero dependencias externas de RAG y **cero procesos residuales** al cerrar o salir de la app.
 
-| Cómo quieres usarlo | Motor ideal |
+- **Todo bajo demanda:** si solo usas Apple Speech, no necesitas Python, `uv` ni `llama-server`. Para MLX o RAG local GGUF, Meeting Me descarga automáticamente `uv` oficial o `llama-server` Metal con barra de progreso en tiempo real (etapa + MB/MB).
+- **Módulo RAG completamente aislado:** al apagar el interruptor general de RAG, usa **0 procesos y 0 MB de RAM**.
+
+| Necesidad de transcripción | Motores compatibles |
 | --- | --- |
-| 🏃 Empezar en segundos | **Apple Speech** — descarga un paquete sin conexión y listo |
-| 🚀 Exprimir la GPU Apple Silicon | **MLX** — Nemotron 3.5 o Qwen3-ASR 0.6B y 1.7B |
-| 🧩 Aceleración gestionada por macOS | **Core ML** — Nemotron 3.5 en tu hardware Apple |
-| ☁️ Conectar tus servicios | **Deepgram (Streaming), OpenAI Whisper, ElevenLabs, Azure Speech, IBM Watson, NVIDIA Riva, Google Cloud, Groq, Soniox** o **whisper.cpp** |
+| 🏃 Listo al instante | **Apple Speech (`SpeechAnalyzer`)** — paquetes sin conexión macOS 26.0+ con detección automática |
+| 🚀 Máxima velocidad GPU Apple Silicon | **MLX** — **Nemotron 3.5**, **Qwen3-ASR 0.6B**, **Qwen3-ASR 1.7B** (instala `uv` independiente + Python 3.12 aislado automáticamente) |
+| 🧩 Aceleración del sistema | **Core ML** — **Nemotron 3.5** |
+| ☁️ Nube y autoalojado | **Deepgram (Streaming Nova-3)**, **Soniox (Streaming)**, **OpenAI Whisper**, **Groq**, **ElevenLabs (Scribe v2)**, **Azure Speech**, **IBM Watson**, **NVIDIA Riva / NIM**, **Google Cloud** y **whisper.cpp** local |
 
-📊 **Prueba real en M1 Max:** un clip en inglés de 6,02 s con Nemotron ya cargado tardó una mediana de **0,24 s en MLX** y **1,42 s en Core ML**. ¡Instantáneo!
+📊 **Prueba real en M1 Max:** en un clip de inglés de 6,02 s, Nemotron precalentado tardó una mediana de **0,24 s en MLX** y **1,42 s en Core ML**.
 
-🛡️ **Respaldo automático:** si un servicio en la nube falla, Meeting Me cambia automáticamente a tu modelo local de respaldo y luego a Apple Speech, sin falsos cambios durante los silencios.
+🛡️ **Respaldo automático:** si un motor en la nube falla, cada pista cambia automáticamente a tu modelo local de respaldo (y luego a Apple Speech en macOS 26+) reproduciendo hasta 60 s de audio pendiente.
+
+<p align="center"><img src="docs/images/settings-speech.png" width="820" alt="Pestaña Settings Speech con MLX Nemotron 3.5, servicios STT en línea y respaldo local"></p>
 
 ---
 
-## 🎯 Un panel compacto, cuatro formas geniales de usarlo
+## ✨ Recorrido completo de funciones
 
-### 01 · 🎙️ Doble pista de audio, WebRTC AEC3 y traducción en vivo
-Graba por separado el audio del sistema y tu micrófono en videollamadas, o solo el micrófono en reuniones presenciales. Activa la **cancelación de eco WebRTC AEC3** integrada al usar altavoces (sin bajar el volumen ni interferir con Zoom/Teams). Incluye **cierre automático configurable por inactividad** (silencioso en modo oculto) y compatibilidad con **Apple sin conexión, Google, DeepL, Ollama** y **Google Live Translate**.
+### 01 · 🎙️ Espacio previo a la reunión, doble pista y WebRTC AEC3
 
-### 02 · 🎬 ¿Clases, charlas o vídeos en otro idioma? ¡Modo Subtítulos!
+Elige entre **Online Meeting** (audio del sistema + micrófono separados), **In-Person** (solo micrófono) o **Live Translate** (solo audio del sistema). Al usar altavoces, activa la **cancelación de eco WebRTC AEC3** integrada sin bajar el volumen ni interferir con Zoom/Teams. Configura tu **proyecto RAG**, notas de contexto y archivos adjuntos antes de pulsar **Start Meeting**.
 
-<p align="center"><img src="docs/images/subtitles.png" width="760" alt="Ventana independiente de subtítulos bilingües"></p>
+<p align="center"><img src="docs/images/home.png" width="820" alt="Pantalla principal Meeting con modos de audio, WebRTC AEC3, barra RAG y contexto de reunión"></p>
 
-Captura solo el audio del sistema en una barra flotante súper limpia, con su **tamaño de fuente independiente**, líneas, opacidad, tema oscuro/claro y una opción **sin guardado** en Traducción en vivo.
+---
 
-### 03 · 🤖 Una IA que de verdad sigue toda la charla
-Arrastra la agenda, tu CV o documentos antes de empezar. Cada consulta incluye turnos con marcas de tiempo y correcciones:
+### 02 · 🎬 Modo Subtítulos bilingües independiente (`Live Translate`)
 
-- **Pregunta:** Detecta exactamente la última pregunta pendiente con todas sus condiciones.
-- **Respuesta:** Redacta una respuesta lista para decir en voz alta basada en tus propios apuntes.
-- **Resumen y Seguir:** ¿Te despistaste un momento? Ponte al día en un segundo y consigue 3 repreguntas inteligentes.
-- **Captura de pantalla o área:** Captura toda la pantalla o recorta una zona — muestra Markdown limpio, bloques de código proporcionales y copia en un clic.
-- **Búsqueda web por reunión (`🌐 Web`):** Activa temporalmente la búsqueda web para la reunión actual con **DeepSeek, Gemini, OpenAI, Anthropic** u **OpenRouter** (cambia automáticamente de modelo y se reinicia al terminar).
+¿Clases, charlas o vídeos en otro idioma? Activa **Captions Mode** para una barra flotante bilingüe con **tamaño de fuente independiente**, número de líneas, opacidad, tema oscuro/claro y opción **sin guardado en Historial**. Compatible con **Apple sin conexión** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL** y **Ollama** local.
 
-Personaliza cada prompt en **Ajustes → Prompts** con un **idioma de respuesta independiente (`{targetlanguage}`)**, reordena modelos arrastrando y soltando y elige entre 12 proveedores: **OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter** y cualquier servidor **compatible con OpenAI (incluido Ollama local)**.
+<p align="center"><img src="docs/images/subtitles.png" width="760" alt="Barra flotante independiente de subtítulos bilingües"></p>
 
-### 04 · 📂 Reproducción sincronizada tipo letras, borrado por lotes y carpetas separadas
-Importa audio o vídeo o revisa reuniones en el **Historial**: **reproducción sincronizada tipo letras** (un clic para saltar, doble clic para reproducir, desplazamiento inteligente), onda alineada con la barra de progreso, **eliminación por lotes** y carpetas `Settings/` y `Meetings/` separadas. Los resúmenes opcionales usan solo la transcripción original.
+---
+
+### 03 · 📚 Base documental Micro-RAG local modular *(Nuevo en v2.0)*
+
+Convierte tus especificaciones, carpetas de proyecto, CV, código y reuniones anteriores en una base de conocimiento privada — aislada en el módulo Swift `MeetingMeRAG` y controlada mediante un interruptor general ON/OFF.
+
+<p align="center"><img src="docs/images/documents.png" width="820" alt="Pestaña Documents Micro-RAG con modelo Qwen3-Embedding-0.6B, reuniones pasadas, proyectos indexados y prueba de búsqueda desplazable"></p>
+
+- **Interruptor RAG bajo demanda en reunión (`📚 RAG ▾`):** junto a `🌐 Web`, Meeting Me **solo consulta tus documentos cuando activas `RAG`**. Despliega el menú protegido por el modo oculto para cambiar de proyecto o incluir reuniones pasadas y revisa citas desplegables **`Cited N knowledge excerpts`** bajo cada respuesta.
+- **Escaneo manual de cambios (sin monitores en segundo plano):** cero procesos `FSEvents` residentes. Pulsa **Scan File Changes** para detectar archivos añadidos, modificados o eliminados (borrando vectores obsoletos), carpetas ausentes y cambios de tamaño de bloque.
+- **Prueba de búsqueda con desplazamiento completo:** prueba consultas en **Documents** y lee el **texto completo sin recortes** de cada fragmento dentro de una caja con barra de desplazamiento, conteo de caracteres, puntuación y copia en un clic.
+- **Bases SQLite aisladas por modelo:** guardadas en `~/Documents/Meeting Me/Embedding/<modelo>/projects/<uuid>.sqlite` + `_meetings.sqlite`, impulsadas por **SQLite3 FTS5 + Accelerate vDSP SIMD**.
+
+#### Modelos Embedding, tamaño de bloques y Rerank de 3 niveles
+
+<p align="center"><img src="docs/images/rag-models.png" width="680" alt="Ventana Embedding & Rerank Settings con tamaño de bloque recomendado, GGUF local, Ollama y APIs en línea"></p>
+
+- **3 rutas de Embedding:** **Local sin conexión GGUF** (`Qwen3-Embedding-0.6B`, `BGE-M3`, `Nomic Embed Text v1.5` o `.gguf` propio vía `llama-server` Metal con descarga automática tras 5 min de inactividad), **Ollama local** (`/api/embed`) y **APIs en línea** (reutiliza solo los proveedores ya configurados en **Settings → Keys** con escaneo en vivo y sonda de dimensiones).
+- **Tamaño de bloque óptimo por modelo (`400–8000` car.):** `1,400` por defecto con botón **`Rec. XXXX`** adaptado al modelo activo (`1,400` Qwen3 / BGE-M3 / OpenAI small, `1,000` Nomic v1.5, `1,600` Gemini, `1,800` OpenAI large, `900` NVIDIA nv-embedqa), ajustes rápidos `800 / 1400 / 2400 / 4000` y selector fino.
+- **Rerank en 3 niveles con protección de 1,2 s:** **L0 RRF integrado** (`< 1 ms`), **L1 API en línea** (OpenRouter, NVIDIA NIM, Jina AI, Voyage AI, Cohere, Compatible) y **L2 GGUF local** (`BGE Reranker v2 M3`), con respaldo instantáneo a L0 si supera el límite de tiempo.
+
+---
+
+### 04 · 🤖 Asistente IA con contexto, visión de pantalla y 12 proveedores
+
+- **Acciones rápidas y atajos:** **Question**, **Answer**, **Recap**, **Follow-up** y **Custom**, más **captura de pantalla o área** con Markdown limpio y bloques de código copiables en un clic.
+- **Búsqueda web por reunión (`🌐 Web`):** búsqueda oficial en **DeepSeek, Gemini, OpenAI, Anthropic y OpenRouter**, reiniciada al finalizar la llamada.
+- **12 proveedores IA con prioridad por arrastre:** **OpenAI, Anthropic (Claude), Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter** y cualquier servidor **compatible con OpenAI (incluido Ollama)**.
+
+<p align="center"><img src="docs/images/settings-models.png" width="820" alt="Pestaña Settings Models con proveedores IA y orden de prioridad por arrastre"></p>
+
+---
+
+### 05 · 📂 Reproducción sincronizada tipo letras, importación e historial limpio
+
+Revisa reuniones o importa audio/vídeo en **History**: **reproducción sincronizada tipo letras**, forma de onda alineada, **eliminación por lotes** y carpetas separadas `Settings/`, `Meetings/` y `Embedding/`. Los resúmenes automáticos usan solo la transcripción original.
+
+<p align="center"><img src="docs/images/history.png" width="820" alt="Detalle de reunión en History con forma de onda, transcripción sincronizada y resumen"></p>
+
+---
+
+### 06 · 🕵️ Modo oculto gratis, personalización y actualizador GitHub
+
+- **Modo oculto reforzado:** fuerza `sharingType = .none` en todas las ventanas, menús emergentes, hojas y selectores de archivos, con **icono del Dock personalizable** (Normal / Oculto), ocultación de barra de menú, paso de clic, ocultación breve y cierre silencioso por inactividad.
+- **Actualizador automático integrado *(v2.0)*:** comprueba e instala la última versión de GitHub desde **Settings → General**, con verificación **SHA-256 + Bundle ID + `codesign --verify --deep --strict`**, sustitución atómica con reversión segura y reinicio automático.
+
+<p align="center"><img src="docs/images/settings-panel.png" width="820" alt="Pestaña Settings Panel: tema, opacidad, tamaños de fuente independientes y capturas"></p>
+<p align="center"><img src="docs/images/settings-general.png" width="820" alt="Pestaña Settings General: idioma de interfaz, idioma de respuesta {targetlanguage} y cierre automático"></p>
+<p align="center"><img src="docs/images/settings-updates.png" width="820" alt="Sección inferior Settings General: icono Dock, interruptor RAG y actualizaciones v2.0"></p>
 
 ---
 
 ## 🚀 Inicio rápido
 
-Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` y la traducción sin conexión de Apple requieren macOS 26.0+, con estrategia de baja latencia en macOS 26.4+; macOS 15 admite por completo Nemotron Core ML, MLX, Whisper, ASR en la nube, Google / DeepL / Ollama / Google Live Translate, WebRTC AEC3 y el modo oculto.)*
+Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` y la traducción sin conexión de Apple requieren macOS 26.0+; macOS 15 admite por completo MLX, Core ML, Whisper, ASR en la nube, Google/DeepL/Ollama/Google Live Translate, WebRTC AEC3, Micro-RAG, actualizador automático y modo oculto.)*
 
-### Opción 1 · Descargar app precompilada (sin Xcode)
+### Opción 1 · Descargar app precompilada *(sin Xcode)*
 
-1. Descarga `Meeting-Me-v1.7-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
-2. Abre el archivo DMG y arrastra `Meeting Me.app` a `Applications`.
-3. Esta compilación gratuita usa firma ad-hoc (sin notarización de pago de Apple). Si macOS bloquea el primer inicio, ejecuta una vez en Terminal:
+1. Descarga `Meeting-Me-v2.0-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+2. Arrastra `Meeting Me.app` a `/Applications`.
+3. Esta compilación gratuita usa firma ad-hoc; si macOS bloquea el primer inicio, ejecuta una vez:
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
@@ -108,28 +156,20 @@ xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
 
 ### Opción 2 · Compilar desde el código fuente
 
-Requiere un Xcode compatible. Dos comandos y listo:
-
 ```sh
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 ```
 
-### Configuración inicial
-
-1. 🌍 Cambia el idioma cuando quieras en **Ajustes → General** (Español, English, Français, 简体中文 o Sistema).
-2. 🎧 Elige el modo y tus dispositivos en **Audio**, y pulsa **Probar audio** para verificar niveles.
-3. 🗣️ Descarga un paquete de Apple Speech o instala un modelo MLX en **Voz**.
-4. ▶️ ¡Pulsa **Iniciar**! Los subtítulos funcionan genial incluso sin configurar ningún LLM.
-
-Consulta [📖 GUIDE.es.md](GUIDE.es.md) para compilación Core ML, instalación de modelos, atajos y resolución de problemas.
+Consulta [📖 GUIDE.es.md](GUIDE.es.md) para Core ML, AEC3, detalles de RAG, solución de problemas MLX/`uv` y atajos.
 
 ---
 
 ## 🔐 Privacidad y seguridad ante todo
 
-- **Protección con el Llavero de macOS (Keychain):** todas las claves API (Gemini, Groq, DeepSeek, Compatible OpenAI, Google Cloud, Soniox, DeepL) y los **archivos JSON de cuentas de servicio de Google Cloud** se leen y guardan exclusivamente a través del **Llavero de macOS (Keychain)**, nunca en texto plano en archivos de configuración.
-- **Tus archivos son tuyos:** grabaciones, transcripciones y resúmenes se guardan en `~/Documents/Meeting Me`. Obtén el consentimiento de los participantes y respeta las normas de tu reunión, examen o entrevista. Para un uso 100 % sin conexión, revisa los motores principal/respaldo, el resumen automático y la sincronización de iCloud.
+- **Llavero de macOS (Keychain):** todas las claves API y cuentas de servicio de Google Cloud se cifran en una bóveda única (`local.meetingme.desktop`), nunca en texto plano.
+- **Tus archivos son tuyos:** `~/Documents/Meeting Me/{Settings, Meetings, Embedding}` — cero telemetría, cero bots en la llamada y **cierre síncrono de todos los procesos locales (`llama-server`, `mlx_worker.py`) al salir**.
+- Obtén el consentimiento de los participantes y respeta las normas de tu reunión, examen o entrevista.
 
 ---
 

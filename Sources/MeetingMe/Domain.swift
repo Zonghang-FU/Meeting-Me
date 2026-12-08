@@ -1,4 +1,5 @@
 import Foundation
+import MeetingMeRAG
 
 struct Failure: LocalizedError {
     let errorDescription: String?
@@ -514,6 +515,15 @@ struct Settings: Codable {
     var saveListenHistory = true
     var echoCancellation = false
     var autoStopMinutes = 5
+    var ragModuleEnabled = false
+    var ragEmbeddingModel = RAGCatalog.defaultLocalEmbedding
+    var ragCustomLocalEmbeddingPath = ""
+    var ragChunking = ChunkingConfig()
+    var ragRerank = RerankConfig()
+    var ragSelectedProjectID: UUID? = nil
+    var ragIncludePastMeetings = false
+    var ragDefaultOnInMeeting = false
+    var autoCheckUpdates = true
     var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
     func effectiveFontSize(subtitles: Bool) -> Double { subtitles ? subtitleFontSize : fontSize }
     var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }
@@ -735,6 +745,7 @@ struct Reply: Codable, Identifiable {
     var turn: Turn?
     var image: String?
     var isSummary: Bool?
+    var ragCitations: [String]?
 }
 func clockText(_ seconds: Double) -> String {
     let n = max(0, Int(seconds))

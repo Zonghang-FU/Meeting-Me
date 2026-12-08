@@ -74,6 +74,7 @@ struct Dashboard: View {
                 }.padding(.bottom, 24)
                 nav(.home, tr("会议", en: "Meeting", fr: "Réunion", es: "Reunión", in: l), "waveform")
                 nav(.history, tr("会议记录", en: "History", fr: "Historique", es: "Historial", in: l), "clock.arrow.circlepath")
+                nav(.documents, tr("文档", en: "Documents", fr: "Documents", es: "Documentos", in: l), "doc.text.magnifyingglass")
                 nav(.settings, tr("设置", en: "Settings", fr: "Réglages", es: "Ajustes", in: l), "slider.horizontal.3")
                 Spacer()
                 Button {
@@ -92,7 +93,9 @@ struct Dashboard: View {
                             ? tr("会议", en: "Meeting", fr: "Réunion", es: "Reunión", in: l)
                             : s.page == .history
                                 ? tr("会议记录", en: "History", fr: "Historique", es: "Historial", in: l)
-                                : tr("设置", en: "Settings", fr: "Réglages", es: "Ajustes", in: l)
+                                : s.page == .documents
+                                    ? tr("文档", en: "Documents", fr: "Documents", es: "Documentos", in: l)
+                                    : tr("设置", en: "Settings", fr: "Réglages", es: "Ajustes", in: l)
                     ).font(.title2.bold())
                     Spacer()
                     if s.recording {
@@ -109,6 +112,7 @@ struct Dashboard: View {
                 Group {
                     switch s.page {
                     case .home: Home(s: s)
+                    case .documents: DocumentsView(s: s)
                     case .settings: Preferences(s: s)
                     case .history: History(s: s)
                     }
@@ -245,6 +249,9 @@ struct Home: View {
                 if s.settings.asr == .nemo { PreparationView(model: s.preparation, lang: l) }
                 if s.settings.asr.localModel != nil && !s.mlxStatus.isEmpty { Text(s.mlxStatus).font(.callout) }
                 Divider()
+                if s.settings.ragModuleEnabled {
+                    MeetingRAGSetupBar(s: s)
+                }
                 if s.recording {
                     ForEach(s.settings.mode.sources, id: \.self) { Meter(s: s, src: $0) }
                     ContextEditor(s: s, live: true)

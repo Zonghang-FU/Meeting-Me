@@ -340,6 +340,48 @@ struct Overlay: View {
                                 : tr("联网搜索（仅当前会议生效）", en: "Web Search (this meeting only)", fr: "Recherche web (cette réunion uniquement)", es: "Búsqueda web (solo esta reunión)", in: l))
                             : ""
                     }
+                if s.settings.ragModuleEnabled {
+                    HStack(spacing: 0) {
+                        Button {
+                            s.toggleRAGSearch()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "books.vertical")
+                                Text("RAG").lineLimit(1)
+                            }
+                            .foregroundStyle(s.ragSearch ? (s.settings.light ? Color.jade : Color.mintInk) : .primary)
+                            .padding(.leading, 5).padding(.trailing, 3).frame(minHeight: 25)
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(s.busy || s.changing)
+                            .accessibilityLabel(tr("知识库 RAG 检索", en: "RAG Knowledge Search", fr: "Recherche RAG", es: "Búsqueda RAG", in: l))
+                            .onHover {
+                                let target = s.rag.activeTargetSummary(settings: s.settings, in: l)
+                                hint = $0
+                                    ? (s.ragSearch
+                                        ? tr("知识库 RAG · 已开启（\(target.isEmpty ? "未选项目" : target)，点击关闭）", en: "RAG · On (\(target.isEmpty ? "No project" : target), click to turn off)", fr: "RAG · Activé (\(target.isEmpty ? "Aucun projet" : target))", es: "RAG · Activo (\(target.isEmpty ? "Sin proyecto" : target))", in: l)
+                                        : tr("知识库 RAG（点击开启后提问才会查询本地文档）", en: "RAG Search (only queries local docs when enabled)", fr: "Recherche RAG (interroge les documents uniquement si activé)", es: "Búsqueda RAG (solo consulta documentos cuando está activo)", in: l))
+                                    : ""
+                            }
+                        Button {
+                            s.windows?.toggleRAGMenu()
+                        } label: {
+                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(s.ragSearch ? (s.settings.light ? Color.jade : Color.mintInk) : .secondary)
+                                .padding(.horizontal, 4).frame(minHeight: 25)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(s.busy || s.changing)
+                            .accessibilityLabel(tr("切换 RAG 项目", en: "Switch RAG Project", fr: "Changer de projet RAG", es: "Cambiar proyecto RAG", in: l))
+                    }
+                    .background(
+                        s.ragSearch ? Color.jade.opacity(s.settings.light ? 0.16 : 0.28) : Color.primary.opacity(0.055),
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6).stroke(
+                            s.ragSearch ? (s.settings.light ? Color.jade.opacity(0.7) : Color.mintInk.opacity(0.75)) : .clear,
+                            lineWidth: 1)
+                    )
+                }
                 Spacer(minLength: 0)
                 Divider().frame(height: 18)
                 ForEach(Action.pictures, id: \.self) { a in

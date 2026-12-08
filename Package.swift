@@ -8,14 +8,18 @@ let src = "Vendor/FluidAudio/Sources"
 let local = FileManager.default.fileExists(atPath: src + "/FluidAudio/ModelNames.swift")
 let aec3Path = "Vendor/AEC3/MeetingMeAEC3.xcframework"
 let hasAEC3 = FileManager.default.fileExists(atPath: aec3Path + "/Info.plist")
-var appDeps: [Target.Dependency] = []
+var appDeps: [Target.Dependency] = ["MeetingMeRAG"]
 if local { appDeps.append("FluidAudio") }
 if hasAEC3 { appDeps.append("MeetingMeAEC3") }
 var targets: [Target] = [
+    .target(
+        name: "MeetingMeRAG", dependencies: [],
+        swiftSettings: [.swiftLanguageMode(.v5)]),
     .executableTarget(
         name: "MeetingMe", dependencies: appDeps,
         swiftSettings: [.swiftLanguageMode(.v5)]),
     .testTarget(name: "MeetingMeTests", dependencies: ["MeetingMe"], swiftSettings: [.swiftLanguageMode(.v5)]),
+    .testTarget(name: "MeetingMeRAGTests", dependencies: ["MeetingMeRAG"], swiftSettings: [.swiftLanguageMode(.v5)]),
 ]
 if hasAEC3 {
     targets.append(.binaryTarget(name: "MeetingMeAEC3", path: aec3Path))

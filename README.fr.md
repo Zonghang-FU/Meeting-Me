@@ -4,11 +4,11 @@
 
 # Meeting Me
 
-**Votre copilote IA gratuit et local pour réunions sur Mac — fini les abonnements hors de prix !** ✨
+**Votre copilote IA gratuit et 100 % local pour réunions sur Mac — natif en Swift, zéro abonnement !** ✨
 
-Transcription en direct sur GPU · Sous-titres bilingues · Q&R intelligentes · Audio vers texte en un clic — 100 % natif sur votre Mac 🚀
+Transcription en direct sur GPU · Sous-titres bilingues · Base documentaire Micro-RAG locale · Q&R IA contextuelles · Mises à jour automatiques 🚀
 
-**💸 0 $ d’abonnement · 🕵️ Mode discret gratuit · ⚡ Minutes locales illimitées · 🔐 Clés dans le Trousseau macOS · 🌍 Interface & réponses en 4 langues**
+**💸 0 $ d’abonnement · 🕵️ Mode discret gratuit · 📚 RAG local modulaire · ⚡ Minutes locales illimitées · 🔐 Clés dans le Trousseau macOS · 🌍 Interface & réponses en 4 langues**
 
 ![macOS](docs/images/badges/macos.svg)
 ![Swift](docs/images/badges/swift.svg)
@@ -17,90 +17,138 @@ Transcription en direct sur GPU · Sous-titres bilingues · Q&R intelligentes ·
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · Français · [Español](README.es.md) · [🚀 Démarrage rapide](#démarrage-rapide) · [📖 Guide](GUIDE.fr.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · Français · [Español](README.es.md) · [✨ Fonctionnalités](#tour-complet-des-fonctionnalités) · [🚀 Démarrage rapide](#démarrage-rapide) · [📖 Guide complet](GUIDE.fr.md)
 
-<img src="docs/images/panel.png" width="550" alt="Fenêtre flottante Meeting Me affichant la transcription, la traduction et une réponse avec code">
+<br>
+
+<img src="docs/images/panel.png" width="700" alt="Fenêtre flottante Meeting Me en mode discret affichant la transcription bilingue, le bouton RAG activé, une réponse Python et les citations RAG">
 
 </div>
 
-Suivez une réunion en langue étrangère avec des sous-titres ultra fluides, remontez dans l’échange si vous avez manqué une phrase et appuyez sur un raccourci quand c’est à votre tour de parler : Meeting Me comprend tout le fil de la discussion et prépare une réponse naturelle basée sur vos propres notes 💬 Une fois l’appel terminé, l’audio multipiste, la transcription horodatée et le compte rendu restent bien au chaud sur votre Mac.
+Suivez une réunion de deux heures en langue étrangère avec des sous-titres fluides, remontez dans la discussion si vous manquez une phrase et appuyez sur un raccourci quand vient votre tour de parler : Meeting Me exploite le fil complet de l’appel, interroge à la demande votre **base de connaissances Micro-RAG locale (documents + réunions passées)** et rédige une réponse naturelle prête à être prononcée 💬 En fin d’appel, l’audio multipiste, la transcription horodatée et le compte rendu restent sur votre Mac.
 
-**Tout peut fonctionner 100 % hors ligne sur votre Mac !** Associez Apple Speech ou MLX, la traduction hors ligne d’Apple et Ollama en local : zéro facture d’API, zéro quota mensuel. Meeting Me intègre des interfaces complètes en **français, anglais, chinois simplifié et espagnol** : changez de langue à tout moment et tous les prompts par défaut ainsi que les réponses de l’IA basculent instantanément dans cette langue !
+**Tout peut tourner 100 % hors ligne gratuitement !** Associez **Apple Speech** ou **MLX sur GPU**, **Apple Traduction hors ligne**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** et **Ollama LLM** : zéro facture d’API, zéro quota mensuel, aucun bot dans vos appels. L’interface est traduite en **français, anglais, chinois simplifié et espagnol** (bascule automatiquement en **anglais** si la langue système n’est pas prise en charge), avec une langue de réponse IA (`{targetlanguage}`) indépendante.
 
 ---
 
 ## 🔥 Pourquoi choisir Meeting Me plutôt que Cluely ?
 
-[Cluely](https://cluely.com/pricing) coûte une fortune — et surtout son mode discret (**Pro + Undetectability**) grimpe jusqu’à **249,99 $** ! 💸
+[Cluely](https://cluely.com/pricing) coûte très cher — en particulier son mode discret (**Pro + Undetectability**) facturé **249,99 $** ! 💸
 
-Meeting Me vous offre gratuitement la protection de fenêtre, la transcription locale sur GPU Apple Silicon, les sous-titres bilingues, des prompts 100 % éditables et un assistant IA complet dans une app Mac ultra légère à **0 $**.
+Meeting Me intègre gratuitement la protection au partage d’écran, la transcription sur GPU Apple Silicon, les sous-titres bilingues, une base documentaire Micro-RAG locale modulaire, des prompts personnalisables et un assistant IA complet dans une app Mac native ultra légère à **0 $**.
 
-| Ce qui compte pour vous | Meeting Me ✨ | [Tarifs Cluely](https://cluely.com/pricing) |
+| Ce qui compte pour vous | Meeting Me 2.0 ✨ | [Tarifs Cluely](https://cluely.com/pricing) |
 | --- | --- | --- |
-| 🕵️ Mode discret & protection | **Inclus gratuitement !** Protection au partage d’écran, masquage éclair, clic traversant, icône Dock personnalisée, raccourcis | Très cher — le mode discret (**Pro + Undetectability**) coûte **249,99 $** |
-| ⏱️ Longues réunions & questions à volonté | **Gratuit, sans quota local ni limite de minutes** | Le plan Starter plafonne les réponses IA et notes ; l’illimité coûte très cher |
-| 🧠 Liberté des modèles | **Vos règles :** 100 % local gratuit ou vos propres clés API | Bloqué sur un abonnement hébergé récurrent |
-| ✍️ Prompts et documents | **Modifiez chaque bouton/prompt** et joignez autant de PDF, docs, notes ou code que voulu | Personnalisation et fichiers limités en Starter |
-| 🌍 Interface & réponses multilingues | **FR / EN / ZH / ES intégrés** — prompts par défaut et réponses IA synchronisés | Paramètres hébergés par défaut |
-| 🔐 Clés & confidentialité | **Toutes les clés API et comptes de service Google sont lus/enregistrés via le Trousseau macOS (Keychain)** ; fichiers locaux, aucun bot en réunion | Traitement dans le cloud |
+| 🕵️ Mode discret & protection | **100 % gratuit et intégré !** Protection capture (`sharingType = .none`), masquage bref, clic traversant & maintien, icône Dock personnalisée, raccourcis globaux | Très cher — le mode discret (**Pro + Undetectability**) coûte **249,99 $** |
+| 📚 Base documentaire Micro-RAG locale | **Intégré et désactivable !** Indexez des dossiers complets (PDF/DOCX/MD/Code) + réunions passées en GGUF local, Ollama ou API en ligne avec rerank à 3 niveaux | Limité sur le forfait Starter |
+| ⏱️ Longues réunions & Q&R illimitées | **Gratuit, sans quota local ni limite de minutes** | Le plan Starter plafonne réponses IA et notes |
+| 🧠 Liberté totale des modèles | **Vos règles :** 100 % hors ligne gratuit ou vos clés sur **12 fournisseurs IA** & **14 moteurs STT** | Abonnement hébergé récurrent |
+| ✍️ Prompts & langue de réponse | **Chaque prompt est modifiable**, avec variable `{targetlanguage}` indépendante et bascule multi-modèles par glisser-déposer | Réglages hébergés par défaut |
+| 🔐 Confidentialité & zéro résidu | **Coffre unique dans le Trousseau macOS**, fichiers locaux, aucun bot, aucun processus laissé en arrière-plan à la fermeture | Traitement dans le cloud |
 
-> 💡 La protection de fenêtre repose sur macOS et l’app de visioconférence et ne garantit pas l’invisibilité dans tous les modes de partage d’écran complet ou d’enregistrement. Vérifiez toujours côté destinataire.
+> 💡 La protection de fenêtre dépend de macOS et de votre logiciel de visioconférence et ne garantit pas l’invisibilité dans tous les modes de partage d’écran complet ou d’enregistrement. Vérifiez toujours côté destinataire.
 
 ---
 
-## ⚡ Des performances natives Mac bluffantes
+## ⚡ Architecture native Mac ultra-légère
 
-Écrit en **Swift, SwiftUI et Core Audio**, le bundle ne pèse qu’environ **14 Mo** (modèles téléchargés à la demande). Zéro lourdeur : si vous utilisez Apple Speech, pas même besoin d’installer Python ou MLX !
+Développé en **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5 et Accelerate vDSP** dans un bundle compact d’environ **19 Mo** — sans Electron, sans poids embarqués, sans dépendance RAG tierce et **zéro processus résiduel** une fois l’app quittée.
 
-| Votre style | Moteur conseillé |
+- **Tout à la demande :** si vous utilisez uniquement Apple Speech, ni Python, ni `uv`, ni `llama-server` ne sont nécessaires. Pour MLX ou RAG local GGUF, Meeting Me télécharge automatiquement le binaire officiel `uv` ou `llama-server` Metal avec barre de progression en direct (étape + Mo/Mo).
+- **Module RAG réellement isolé :** désactivez l’interrupteur global RAG et le module consomme **0 processus et 0 Mo de RAM**.
+
+| Besoin de transcription | Moteurs pris en charge |
 | --- | --- |
-| 🏃 Démarrage immédiat sans prise de tête | **Apple Speech** — téléchargez un pack hors ligne et c’est parti |
-| 🚀 Puissance maximale du GPU Apple Silicon | **MLX** — Nemotron 3.5 ou Qwen3-ASR 0.6B & 1.7B |
-| 🧩 Accélération gérée par macOS | **Core ML** — Nemotron 3.5 sur votre matériel Apple |
-| ☁️ Vos services préférés | **Deepgram (Streaming), OpenAI Whisper, ElevenLabs, Azure Speech, IBM Watson, NVIDIA Riva, Google Cloud, Groq, Soniox** ou **whisper.cpp** |
+| 🏃 Démarrage immédiat | **Apple Speech (`SpeechAnalyzer`)** — packs hors ligne macOS 26.0+ avec détection automatique de langue |
+| 🚀 Puissance GPU Apple Silicon | **MLX** — **Nemotron 3.5**, **Qwen3-ASR 0.6B**, **Qwen3-ASR 1.7B** (télécharge automatiquement `uv` autonome + Python 3.12 isolé) |
+| 🧩 Accélération gérée par macOS | **Core ML** — **Nemotron 3.5** |
+| ☁️ Cloud & auto-hébergé | **Deepgram (Streaming Nova-3)**, **Soniox (Streaming)**, **OpenAI Whisper**, **Groq**, **ElevenLabs (Scribe v2)**, **Azure Speech**, **IBM Watson**, **NVIDIA Riva / NIM**, **Google Cloud** et **whisper.cpp** local |
 
-📊 **Mesure réelle (M1 Max) :** sur un extrait anglais de 6,02 secondes, Nemotron préchauffé a mis une médiane de **0,24 s avec MLX** et **1,42 s avec Core ML** !
+📊 **Mesure réelle (M1 Max) :** sur un extrait anglais de 6,02 s, Nemotron préchauffé termine en médiane en **0,24 s sous MLX** et **1,42 s sous Core ML**.
 
-🛡️ **Bascule automatique :** si un moteur cloud rencontre une erreur, Meeting Me passe tout seul sur votre modèle local de secours puis sur Apple Speech, sans jamais basculer inutilement pendant un silence.
+🛡️ **Bascule automatique :** en cas d’erreur d’un moteur cloud, chaque piste bascule vers votre modèle local de secours (puis Apple Speech sous macOS 26+) en rejouant jusqu’à 60 s d’audio non validé.
+
+<p align="center"><img src="docs/images/settings-speech.png" width="820" alt="Onglet Settings Speech montrant MLX Nemotron 3.5, services STT en ligne et secours local"></p>
 
 ---
 
-## 🎯 Une petite fenêtre, quatre usages géniaux
+## ✨ Tour complet des fonctionnalités
 
-### 01 · 🎙️ Double piste audio, WebRTC AEC3 & traduction en direct
-Enregistrez le son système et votre micro séparément en visio, ou uniquement le micro en présentiel. Activez l’**annulation d’écho WebRTC AEC3** intégrée sur haut-parleurs (sans baisser le volume ni perturber Zoom/Teams). Inclut un **arrêt automatique après inactivité** (silencieux en mode discret) et la compatibilité **Apple hors ligne, Google, DeepL, Ollama** et **Google Live Translate**.
+### 01 · 🎙️ Espace de préparation, double piste & WebRTC AEC3
 
-### 02 · 🎬 Cours, conférences ou vidéos en VO ? Mode Sous-titres !
+Choisissez **Online Meeting** (son système + micro sur pistes séparées), **In-Person** (micro seul) ou **Live Translate** (son système seul). Sur haut-parleurs, activez l’**annulation d’écho WebRTC AEC3** intégrée sans baisser le volume ni perturber Zoom/Teams. Choisissez votre **projet RAG**, ajoutez un ordre du jour ou des pièces jointes avant de lancer l’appel.
 
-<p align="center"><img src="docs/images/subtitles.png" width="760" alt="Fenêtre autonome de sous-titres bilingues"></p>
+<p align="center"><img src="docs/images/home.png" width="820" alt="Écran principal Meeting avec modes audio, WebRTC AEC3, barre RAG pré-réunion et contexte"></p>
 
-Capturez uniquement le son système dans un bandeau de sous-titres épuré avec sa **taille de texte indépendante**, nombre de lignes, opacité, thème clair/sombre et une option **sans enregistrement** en mode Traduction en direct.
+---
 
-### 03 · 🤖 Une IA qui suit vraiment toute la conversation
-Glissez votre ordre du jour, CV ou notes de projet avant l’appel. L’assistant suit chaque prise de parole horodatée et ses corrections :
+### 02 · 🎬 Mode Sous-titres bilingues autonome (`Live Translate`)
 
-- **Question :** Repère la dernière question en attente avec toutes ses contraintes.
-- **Réponse :** Rédige une réponse prête à être prononcée, fidèle à vos documents.
-- **Résumé & Relances :** Un moment d’inattention ? Rattrapez le sujet instantanément et obtenez 3 questions de suivi pertinentes.
-- **Capture d’écran ou de zone :** Capturez l’écran ou sélectionnez une zone — rendu Markdown propre, blocs de code proportionnels et copie en un clic !
-- **Recherche web par réunion (`🌐 Web`) :** Activez ponctuellement la recherche web pour la réunion en cours via **DeepSeek, Gemini, OpenAI, Anthropic** ou **OpenRouter** (bascule automatique et remise à zéro en fin d’appel).
+Pour un cours, une conférence ou une vidéo en VO, activez **Captions Mode** : bandeau flottant épuré avec **taille de police indépendante**, nombre de lignes, opacité, thème clair/sombre et option **sans enregistrement**. Compatible **Apple hors ligne** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL** et **Ollama** local.
 
-Personnalisez chaque prompt dans **Réglages → Prompts** avec une **langue de réponse indépendante (`{targetlanguage}`)**, glissez-déposez l’ordre de priorité et choisissez parmi 12 fournisseurs : **OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter** et tout serveur **compatible OpenAI (dont Ollama en local)**.
+<p align="center"><img src="docs/images/subtitles.png" width="760" alt="Fenêtre flottante autonome de sous-titres bilingues"></p>
 
-### 04 · 📂 Lecture synchronisée façon paroles, suppression groupée & dossiers séparés
-Importez un fichier audio ou vidéo ou réécoutez vos réunions depuis l’**Historique** : **lecture synchronisée façon paroles** (clic pour naviguer, double-clic pour lire, défilement intelligent), forme d’onde alignée, **suppression par lot** et dossiers `Settings/` et `Meetings/` séparés. Le compte rendu optionnel utilise uniquement la transcription brute.
+---
+
+### 03 · 📚 Base de connaissances Micro-RAG locale modulaire *(Nouveau en v2.0)*
+
+Transformez vos spécifications, dossiers de projet, CV, code et réunions passées en base de recherche privée — isolée dans le module Swift `MeetingMeRAG` et pilotée par un interrupteur global ON/OFF.
+
+<p align="center"><img src="docs/images/documents.png" width="820" alt="Onglet Documents Micro-RAG avec modèle Qwen3-Embedding-0.6B, réunions passées, projets indexés et test de recherche défilable"></p>
+
+- **Interrupteur RAG à la demande en réunion (`📚 RAG ▾`) :** placé juste à côté de `🌐 Web`, le panneau n’interroge la base documentaire **que lorsque `RAG` est activé**. Cliquez sur la flèche pour changer de projet ou inclure les réunions passées dans un menu protégé par le mode discret, avec citations dépliables **`Cited N knowledge excerpts`** sous la réponse.
+- **Scan manuel des modifications (zéro surveillance en arrière-plan) :** aucun démon `FSEvents` permanent. Cliquez sur **Scan File Changes** pour détecter ajouts, modifications, suppressions (nettoyage automatique des vecteurs obsolètes), dossiers manquants et changements de taille de découpage.
+- **Test de recherche avec défilement intégral :** testez vos requêtes dans **Documents** et consultez le **texte complet sans troncature** de chaque segment dans une zone défilable avec compteur de caractères, score et copie en un clic.
+- **Bases SQLite isolées par modèle :** stockées dans `~/Documents/Meeting Me/Embedding/<modèle>/projects/<uuid>.sqlite` + `_meetings.sqlite`, propulsées par **SQLite3 FTS5 + Accelerate vDSP SIMD**.
+
+#### Modèles Embedding, taille de segments & Rerank à 3 niveaux
+
+<p align="center"><img src="docs/images/rag-models.png" width="680" alt="Fenêtre Embedding & Rerank Settings avec taille de bloc recommandée par modèle, GGUF local, Ollama et API en ligne"></p>
+
+- **3 sources d’Embedding :** **Local hors ligne GGUF** (`Qwen3-Embedding-0.6B`, `BGE-M3`, `Nomic Embed Text v1.5` ou `.gguf` personnalisé via `llama-server` Metal avec déchargement auto après 5 min d’inactivité), **Ollama local** (`/api/embed`) et **API en ligne** (réutilise uniquement les fournisseurs déjà configurés dans **Settings → Keys** avec scan en direct et sonde de dimension).
+- **Taille de découpage optimale par modèle (`400–8000` car.) :** `1 400` par défaut avec bouton **`Rec. XXXX`** adapté au modèle actif (`1 400` Qwen3 / BGE-M3 / OpenAI small, `1 000` Nomic v1.5, `1 600` Gemini, `1 800` OpenAI large, `900` NVIDIA nv-embedqa), préréglages `800 / 1400 / 2400 / 4000` et réglage fin.
+- **Rerank à 3 niveaux avec coupe-circuit 1,2 s :** **L0 RRF intégré** (`< 1 ms`), **L1 API en ligne** (OpenRouter, NVIDIA NIM, Jina AI, Voyage AI, Cohere, Compatible) et **L2 GGUF local** (`BGE Reranker v2 M3`). Repli automatique vers L0 en cas de dépassement.
+
+---
+
+### 04 · 🤖 Assistant IA contextuel, vision d’écran & 12 fournisseurs
+
+- **Actions rapides & raccourcis :** **Question**, **Answer**, **Recap**, **Follow-up** et **Custom**, plus **capture d’écran ou de zone** avec rendu Markdown et blocs de code copiables en un clic.
+- **Recherche web par réunion (`🌐 Web`) :** recherche officielle **DeepSeek, Gemini, OpenAI, Anthropic, OpenRouter**, réinitialisée à la fin de l’appel.
+- **12 fournisseurs IA & bascule par glisser-déposer :** **OpenAI, Anthropic (Claude), Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter** et tout endpoint **compatible OpenAI (dont Ollama)**.
+
+<p align="center"><img src="docs/images/settings-models.png" width="820" alt="Onglet Settings Models avec 12 fournisseurs IA et priorité par glisser-déposer"></p>
+
+---
+
+### 05 · 📂 Lecture synchronisée façon paroles, import audio & historique propre
+
+Réécoutez vos appels ou importez un fichier audio/vidéo dans **History** : **lecture synchronisée façon paroles**, forme d’onde alignée, **suppression par lot** et dossiers `Settings/`, `Meetings/`, `Embedding/` séparés. Les résumés automatiques n’utilisent que la transcription brute.
+
+<p align="center"><img src="docs/images/history.png" width="820" alt="Détail d'une réunion dans History avec forme d'onde, transcription horodatée synchronisée et résumé"></p>
+
+---
+
+### 06 · 🕵️ Mode discret gratuit, panneau sur mesure & mise à jour GitHub
+
+- **Mode discret renforcé :** applique `sharingType = .none` sur toutes les fenêtres, popovers, feuilles et sélecteurs de fichiers, avec **icône Dock personnalisable** (Normal / Discret), masquage de la barre de menus, clic traversant, masquage éclair et arrêt automatique silencieux.
+- **Mise à jour automatique intégrée *(v2.0)* :** vérifiez et installez la dernière release GitHub depuis **Settings → General**, avec vérification **SHA-256 + Bundle ID + `codesign --verify --deep --strict`**, remplacement atomique sécurisé avec retour arrière et relance automatique.
+
+<p align="center"><img src="docs/images/settings-panel.png" width="820" alt="Onglet Settings Panel : thème, opacité, polices indépendantes et captures"></p>
+<p align="center"><img src="docs/images/settings-general.png" width="820" alt="Onglet Settings General : langue d'interface, langue de réponse IA {targetlanguage} et arrêt automatique"></p>
+<p align="center"><img src="docs/images/settings-updates.png" width="820" alt="Section inférieure Settings General : icône Dock, interrupteur RAG et mise à jour v2.0"></p>
 
 ---
 
 ## 🚀 Démarrage rapide
 
-Nécessite un Mac **Apple Silicon** sous **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` et la traduction hors ligne Apple nécessitent macOS 26.0+, avec stratégie basse latence sous macOS 26.4+ ; macOS 15 prend entièrement en charge Nemotron Core ML, MLX, Whisper, ASR cloud, Google / DeepL / Ollama / Google Live Translate, WebRTC AEC3 et le mode discret.)*
+Nécessite un Mac **Apple Silicon** sous **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` et la traduction hors ligne Apple nécessitent macOS 26.0+ ; macOS 15 prend entièrement en charge MLX, Core ML, Whisper, ASR cloud, Google/DeepL/Ollama/Google Live Translate, WebRTC AEC3, Micro-RAG, mise à jour auto et mode discret.)*
 
-### Option 1 · Télécharger l’application prête à l’emploi (sans Xcode)
+### Option 1 · Télécharger l’app prête à l’emploi *(sans Xcode)*
 
-1. Téléchargez `Meeting-Me-v1.7-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
-2. Ouvrez le DMG et glissez `Meeting Me.app` dans `Applications`.
-3. Cette version gratuite utilise une signature ad-hoc (sans notarisation Apple payante). Si macOS bloque le premier lancement, exécutez une fois dans le Terminal :
+1. Téléchargez `Meeting-Me-v2.0-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+2. Glissez `Meeting Me.app` dans `/Applications`.
+3. Cette version gratuite utilise une signature ad-hoc : si macOS bloque le premier lancement, exécutez une fois :
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
@@ -108,28 +156,20 @@ xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
 
 ### Option 2 · Compiler depuis les sources
 
-Nécessite un Xcode compatible. Deux commandes suffisent :
-
 ```sh
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 ```
 
-### Premiers pas
-
-1. 🌍 Changez de langue quand vous voulez dans **Réglages → Général** (Français, English, 简体中文, Español ou Système).
-2. 🎧 Choisissez votre mode et vos périphériques dans **Audio**, puis cliquez sur **Tester l’audio**.
-3. 🗣️ Téléchargez un pack Apple Speech ou installez un modèle MLX dans **Dictée**.
-4. ▶️ Cliquez sur **Démarrer** ! Les sous-titres fonctionnent même sans configurer de LLM.
-
-Voir [📖 GUIDE.fr.md](GUIDE.fr.md) pour Core ML, l’installation des modèles, les raccourcis et le dépannage.
+Voir [📖 GUIDE.fr.md](GUIDE.fr.md) pour les détails complets (Core ML, AEC3, RAG, dépannage MLX/`uv` et raccourcis).
 
 ---
 
 ## 🔐 Sécurité & confidentialité avant tout
 
-- **Stockage dans le Trousseau macOS (Keychain) :** toutes les clés API (Gemini, Groq, DeepSeek, Compatible OpenAI, Google Cloud, Soniox, DeepL) ainsi que les **fichiers JSON de compte de service Google Cloud** sont exclusivement lus et enregistrés via le **Trousseau d’accès macOS (Keychain)** — jamais en clair dans un fichier de configuration.
-- **Vos fichiers restent chez vous :** enregistrements, transcriptions et comptes rendus sont stockés dans `~/Documents/Meeting Me`. Pensez à obtenir le consentement des participants et à respecter les règles de vos réunions, examens ou entretiens. Pour un usage 100 % hors ligne, vérifiez vos moteurs principal/secours, le résumé automatique et la synchronisation iCloud.
+- **Trousseau macOS (Keychain) :** toutes les clés API et comptes de service Google Cloud sont chiffrés dans un coffre unique (`local.meetingme.desktop`), jamais en clair sur disque.
+- **Vos données restent chez vous :** `~/Documents/Meeting Me/{Settings, Meetings, Embedding}` — zéro télémétrie, aucun bot en réunion, et **arrêt synchrone de tous les processus locaux (`llama-server`, `mlx_worker.py`) dès la fermeture**.
+- Pensez à obtenir le consentement des participants et à respecter les règles de vos réunions, examens ou entretiens.
 
 ---
 

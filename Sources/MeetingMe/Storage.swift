@@ -6,7 +6,9 @@ enum Store {
     static let root: URL = {
         #if DEBUG
             if AudioCheck.enabled { return AudioCheck.scratch }
-            if let dir = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"] {
+            if let dir = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"]
+                ?? ProcessInfo.processInfo.environment["MEETING_ME_SHOWCASE"]
+            {
                 return URL(fileURLWithPath: dir).appendingPathComponent("sandbox")
             }
         #endif
@@ -25,6 +27,7 @@ enum Store {
     }
     static var settingsDirectory: URL { root.appendingPathComponent("Settings", isDirectory: true) }
     static var meetingsDirectory: URL { root.appendingPathComponent("Meetings", isDirectory: true) }
+    static var embeddingDirectory: URL { root.appendingPathComponent("Embedding", isDirectory: true) }
     static var preferences: URL { settingsDirectory.appendingPathComponent("settings.json") }
     static var draft: URL { settingsDirectory.appendingPathComponent("draft.json") }
     static func settings() throws -> Settings {

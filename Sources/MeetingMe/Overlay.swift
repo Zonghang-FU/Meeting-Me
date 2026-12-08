@@ -98,6 +98,9 @@ struct AnswerView: View {
             }
             if let file = reply.image, let folder { SavedImage(url: folder.appendingPathComponent(file), lang: lang) }
             RichAnswer(text: reply.answer, size: size, lang: lang)
+            if let citations = reply.ragCitations, !citations.isEmpty {
+                RAGCitationsBadge(citations: citations, lang: lang)
+            }
             Text(reply.model).font(.caption)
         }.padding(.vertical, 8)
     }

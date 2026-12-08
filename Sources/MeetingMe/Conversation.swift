@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import MeetingMeRAG
 
 /// Persist the exact user message that elicited each answer. Replaying it as
 /// a native chat turn keeps the prefix identical across actions and retries.
@@ -60,6 +61,7 @@ struct Prompt {
     }
     init(
         _ action: Action, settings: Settings, meeting: Meeting, lines: [Line], history: [Reply], question: String,
+        ragSnippets: [RAGSnippet] = [],
         now: Date = Date()
     ) throws {
         let lang = settings.resolvedLanguage
@@ -131,6 +133,15 @@ struct Prompt {
         ]
         if contextHash != previousContext {
             body[tr("会议背景", en: "meeting_context", fr: "contexte_reunion", es: "contexto_reunion", in: lang)] = context
+        }
+        if !ragSnippets.isEmpty {
+            body[tr("知识库参考", en: "rag_context", fr: "contexte_rag", es: "contexto_rag", in: lang)] = ragSnippets.map { snippet -> JSON in
+                [
+                    tr("来源", en: "source", fr: "source", es: "fuente", in: lang): snippet.citationLabel,
+                    tr("类型", en: "kind", fr: "type", es: "tipo", in: lang): snippet.sourceKind.rawValue,
+                    tr("内容", en: "excerpt", fr: "extrait", es: "extracto", in: lang): snippet.text,
+                ]
+            }
         }
         user = try Self.json(body)
         turn = Turn(content: user, changes: changes, removed: removed, contextHash: contextHash)

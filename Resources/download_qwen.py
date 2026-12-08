@@ -31,6 +31,7 @@ def install(name):
         target = folder / filename
         if valid(target, spec):
             continue
+        print(f"[STAGE] file:{filename}", flush=True)
         partial = folder / (filename + ".part")
         subprocess.run(["/usr/bin/curl", "--retry", "3", "--connect-timeout", "20",
                         "--speed-limit", "100", "--speed-time", "60", "-fsSL",

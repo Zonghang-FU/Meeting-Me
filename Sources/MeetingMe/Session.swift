@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Combine
+import MeetingMeRAG
 import ScreenCaptureKit
 
 struct InactivityAutoStop {
@@ -45,7 +46,7 @@ struct InactivityAutoStop {
     }
 }
 
-enum Page: Hashable { case home, settings, history }
+enum Page: Hashable { case home, documents, settings, history }
 @MainActor final class Session: ObservableObject {
     @Published var settings = Settings() {
         didSet {
@@ -87,6 +88,17 @@ enum Page: Hashable { case home, settings, history }
             if settings.autoStopMinutes != oldValue.autoStopMinutes && recording {
                 noteActivity()
             }
+            if settings.ragModuleEnabled != oldValue.ragModuleEnabled {
+                if !settings.ragModuleEnabled {
+                    ragSearch = false
+                    Task { await rag.shutdown() }
+                } else {
+                    rag.refresh(settings: settings)
+                }
+            }
+            if (settings.ragEmbeddingModel != oldValue.ragEmbeddingModel || settings.ragChunking != oldValue.ragChunking) && settings.ragModuleEnabled {
+                rag.refresh(settings: settings)
+            }
             if active && !changing && (settings.mic != oldValue.mic || settings.directMic != oldValue.directMic) {
                 directMic = settings.directMic; restart(.mic)
             }
@@ -94,6 +106,7 @@ enum Page: Hashable { case home, settings, history }
     }
     @Published var draft = Meeting() { didSet { persist { try Store.save(draft, to: Store.draft) } } }
     @Published var page = Page.home
+    @Published var prefTab = PrefTab.audio
     @Published var archives = [Meeting]()
     @Published var meeting: Meeting?
     @Published var recording = false
@@ -111,32 +124,45 @@ enum Page: Hashable { case home, settings, history }
     @Published var collapsed = false { didSet { windows?.sizePanels() } }
     @Published var passThrough = false
     @Published var webSearch = false
+    @Published var ragSearch = false
+    let rag = RAGCoordinator()
+    let updater = AppUpdater()
     @Published var detail = false
     @Published var banner = ""
     let preparation = ModelPreparation()
     @Published private(set) var mlxStatus = ""
     @Published private(set) var managingModel: LocalModel?
+    @Published private(set) var modelStage = ""
     @Published private(set) var modelMessage = ""
     var lang: AppLanguage { settings.resolvedLanguage }
     func manage(_ model: LocalModel, remove: Bool) {
         guard !active, !changing, !importing, managingModel == nil else { return }
         managingModel = model
-        modelMessage = remove
-            ? tr("正在移到废纸篓", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
-            : tr("正在准备本机环境并下载模型", en: "Preparing local runtime and downloading model...", fr: "Préparation de l'environnement local et téléchargement…", es: "Preparando entorno local y descargando modelo…", in: lang)
-        Task {
-            defer { managingModel = nil }
+        modelMessage = ""
+        modelStage = remove
+            ? tr("正在移到废纸篓…", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
+            : tr("正在检查本机运行环境…", en: "Checking local runtime environment...", fr: "Vérification de l'environnement local…", es: "Comprobando entorno local…", in: lang)
+        let currentLang = lang
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.managingModel = nil
+                self.modelStage = ""
+            }
             do {
                 if remove {
                     await MLXSpeech.worker(model).unload()
                     try FileManager.default.trashItem(at: model.folder, resultingItemURL: nil)
-                    modelMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: lang)
+                    self.modelMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: currentLang)
                 } else {
-                    try await MLXSpeech.install(model)
-                    modelMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: lang)
-                    if settings.asr.localModel == model { prepareMLX() }
+                    try await MLXSpeech.install(model) { [weak self] token in
+                        let text = MLXSpeech.localizedStage(token, in: currentLang)
+                        Task { @MainActor in self?.modelStage = text }
+                    }
+                    self.modelMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: currentLang)
+                    if self.settings.asr.localModel == model { self.prepareMLX() }
                 }
-            } catch { modelMessage = error.localizedDescription }
+            } catch { self.modelMessage = error.localizedDescription }
         }
     }
     private var preparationID = UUID()
@@ -221,6 +247,32 @@ enum Page: Hashable { case home, settings, history }
                     + target.provider.title(in: lang) + " · " + target.model)
         }
         webSearch = true
+    }
+    func toggleRAGSearch() {
+        guard recording, settings.ragModuleEnabled else { return }
+        noteActivity()
+        if ragSearch {
+            ragSearch = false
+            return
+        }
+        rag.refresh(settings: settings)
+        guard rag.hasReadyTarget(settings: settings) else {
+            let l = lang
+            replies.append(
+                Reply(
+                    question: tr("知识库 RAG", en: "Knowledge Base RAG", fr: "Base de connaissances RAG", es: "Base de conocimiento RAG", in: l),
+                    answer: tr(
+                        "当前向量模型下还没有可用的项目或历史会议索引。请先在主窗口左侧「文档」页选择项目并建立索引，或点击 RAG 旁的小箭头切换已建库的项目。",
+                        en: "No indexed project or past meetings database is ready for the active embedding model. Open the Documents tab to index a project, or use the arrow next to RAG to pick an indexed target.",
+                        fr: "Aucun index de projet ou de réunions passées n'est prêt pour le modèle actif. Ouvre l'onglet Documents pour indexer un projet.",
+                        es: "No hay ningún índice listo para el modelo actual. Abre la pestaña Documentos para indexar un proyecto o cambia de destino.",
+                        in: l),
+                    model: "RAG"
+                )
+            )
+            return
+        }
+        ragSearch = true
     }
     private var dismissedSilence = false
     private var zeroSince: Double?
@@ -393,7 +445,7 @@ enum Page: Hashable { case home, settings, history }
     }
     func open(_ m: Meeting) {
         guard !active, !changing else { return }
-        cancelQuestion(); savingCurrentMeeting = true; webSearch = false; meeting = m; question = ""
+        cancelQuestion(); savingCurrentMeeting = true; webSearch = false; ragSearch = false; meeting = m; question = ""
         lines = Store.transcript(m); translations = ordered(Store.rows(Line.self, "translations", m))
         replies = Store.rows(Reply.self, "answers", m); pending = [:]; translating = [:]; page = .history;
         detail = true
@@ -533,6 +585,12 @@ enum Page: Hashable { case home, settings, history }
             if let timer { RunLoop.main.add(timer, forMode: .common) }
             if !test {
                 if savingCurrentMeeting { draft = Meeting() }
+                if settings.ragModuleEnabled {
+                    rag.refresh(settings: settings)
+                    ragSearch = settings.ragDefaultOnInMeeting && rag.hasReadyTarget(settings: settings)
+                } else {
+                    ragSearch = false
+                }
                 windows?.showOverlay()
             }
         } catch {
@@ -775,7 +833,7 @@ enum Page: Hashable { case home, settings, history }
     }
     private func shutdown(autoStopped: Bool = false) async {
         let wasRecording = recording, wasSaved = savingCurrentMeeting, end = Date()
-        autoStopRemaining = nil; webSearch = false
+        autoStopRemaining = nil; webSearch = false; ragSearch = false
         windows?.closePanelMenu()
         resetSilencePrompt()
         windows?.setPassThrough(false); windows?.cancelSelection()
@@ -817,6 +875,9 @@ enum Page: Hashable { case home, settings, history }
                 }
                 refresh(); page = .history; detail = true
                 windows?.finishedMeeting(autoStopped: autoStopped)
+                if settings.ragModuleEnabled && settings.ragIncludePastMeetings {
+                    rag.syncPastMeetings(settings: settings, activeMeetingID: nil, quiet: true)
+                }
                 if settings.autoSummary && !lines.isEmpty
                     && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
                 {
@@ -843,6 +904,7 @@ enum Page: Hashable { case home, settings, history }
         noteActivity()
         let title = text.isEmpty ? action.title(in: lang) : text
         let useWebSearch = webSearch && action != .summary
+        let useRAG = settings.ragModuleEnabled && ragSearch && action != .summary
         if useWebSearch {
             guard let preferred = settings.webSearchPreferredRoute else {
                 let l = lang
@@ -872,9 +934,30 @@ enum Page: Hashable { case home, settings, history }
         questionTask = Task {
             defer { if requestID == token { progress = ""; questionTask = nil; runPendingSummary() } }
             do {
+                var ragSnippets = [RAGSnippet]()
+                if useRAG {
+                    progress = tr("正在检索本地知识库…", en: "Searching knowledge base...", fr: "Recherche dans les documents…", es: "Buscando en documentos…", in: lang)
+                    do {
+                        let retrieved = try await rag.retrieveForMeeting(
+                            question: text,
+                            recentLines: snapshot,
+                            activeMeetingID: m.id,
+                            settings: s
+                        )
+                        ragSnippets = retrieved.snippets
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        flash(tr("知识库检索跳过 · ", en: "RAG skipped · ", fr: "RAG ignoré · ", es: "RAG omitido · ", in: lang) + error.localizedDescription)
+                    }
+                    try Task.checkCancellation()
+                    guard requestID == token, meeting?.id == m.id else { return }
+                }
+                let finalSnippets = ragSnippets
                 let prompt = try await Task.detached {
                     try Prompt(
-                        action, settings: s, meeting: m, lines: snapshot, history: history, question: text, now: now
+                        action, settings: s, meeting: m, lines: snapshot, history: history, question: text,
+                        ragSnippets: finalSnippets, now: now
                     )
                 }.value
                 var jpeg: Data?
@@ -894,11 +977,14 @@ enum Page: Hashable { case home, settings, history }
                     }
                 }
                 guard requestID == token, meeting?.id == m.id else { return }
-                let modelLabel = useWebSearch
-                    ? model + " · " + tr("联网", en: "Web", fr: "Web", es: "Web", in: lang)
-                    : model
+                var tags = [model]
+                if useWebSearch { tags.append(tr("联网", en: "Web", fr: "Web", es: "Web", in: lang)) }
+                if !ragSnippets.isEmpty { tags.append("RAG") }
+                let modelLabel = tags.joined(separator: " · ")
                 var reply = Reply(
-                    question: title, answer: answer, model: modelLabel, turn: prompt.turn, isSummary: action == .summary)
+                    question: title, answer: answer, model: modelLabel, turn: prompt.turn,
+                    isSummary: action == .summary,
+                    ragCitations: ragSnippets.isEmpty ? nil : ragSnippets.map(\.citationLabel))
                 if savingCurrentMeeting, let jpeg {
                     let file = reply.id.uuidString + ".jpg"
                     try jpeg.write(to: m.folder.appendingPathComponent(file), options: .atomic)

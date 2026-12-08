@@ -2,7 +2,7 @@ import Speech
 import SwiftUI
 import Translation
 
-private enum PrefTab: CaseIterable, Hashable {
+enum PrefTab: CaseIterable, Hashable {
     case audio, speech, translation, models, prompts, appearance, shortcuts, secrets, general
     var icon: String {
         switch self {
@@ -34,33 +34,32 @@ private enum PrefTab: CaseIterable, Hashable {
 
 struct Preferences: View {
     @ObservedObject var s: Session
-    @State private var tab: PrefTab = .audio
     var body: some View {
         let l = s.lang
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 ForEach(PrefTab.allCases, id: \.self) { item in
                     Button {
-                        tab = item
+                        s.prefTab = item
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: item.icon).font(.title3)
                             Text(item.title(in: l)).font(.callout.weight(.medium)).lineLimit(1)
                         }.frame(maxWidth: .infinity).padding(.vertical, 10)
-                            .foregroundStyle(tab == item ? Color.jade : Color.secondary)
+                            .foregroundStyle(s.prefTab == item ? Color.jade : Color.secondary)
                             .background(
-                                tab == item ? Color.jade.opacity(0.12) : .clear,
+                                s.prefTab == item ? Color.jade.opacity(0.12) : .clear,
                                 in: RoundedRectangle(cornerRadius: 10)
                             ).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal, 20).padding(.vertical, 12)
             Divider()
-            switch tab {
+            switch s.prefTab {
             case .audio: AudioSettings(s: s)
             case .speech: SpeechSettings(s: s).disabled(s.active || s.changing || s.importing)
             case .translation: TranslationSettings(s: s).disabled(s.active || s.changing)
-            case .models: ModelSettings(s: s, onOpenSecrets: { tab = .secrets })
+            case .models: ModelSettings(s: s, onOpenSecrets: { s.prefTab = .secrets })
             case .shortcuts: if let keys = s.windows?.keys { ShortcutEditor(s: s, keys: keys) }
             case .prompts: PromptSettings(s: s)
             case .appearance: Form { AppearanceSettings(s: s) }.formStyle(.grouped)
@@ -123,8 +122,15 @@ struct Preferences: View {
                             in: l))
                     }
                     IconSettings(s: s)
+                    Section(tr("本地文档知识库（RAG）", en: "Knowledge Base (RAG)", fr: "Base documentaire (RAG)", es: "Base documental (RAG)", in: l)) {
+                        Toggle(
+                            tr("启用 RAG 知识库模块", en: "Enable RAG Knowledge Module", fr: "Activer le module RAG", es: "Activar módulo RAG", in: l),
+                            isOn: $s.settings.ragModuleEnabled
+                        )
+                    }
+                    UpdateSettingsSection(s: s)
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.6"
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0"
                         LabeledContent("Meeting Me", value: "v\(version)")
                         Text("Zonghang FU   ·   Made with love in Paris")
                             .font(.caption)
@@ -133,7 +139,7 @@ struct Preferences: View {
                 }.formStyle(.grouped)
             case .secrets: Secrets(s: s)
             }
-        }.onChange(of: tab) { _, _ in if s.preview { Task { await s.stop() } } }
+        }.onChange(of: s.prefTab) { _, _ in if s.preview { Task { await s.stop() } } }
     }
 }
 struct AudioSettings: View {
@@ -519,14 +525,46 @@ struct MLXControls: View {
                 Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l), role: .cancel) {}
             }
         if s.managingModel == model {
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            TimelineView(.periodic(from: .now, by: 0.4)) { _ in
                 let fraction = model.downloadFraction
-                ProgressView(value: fraction) {
-                    Text(tr("下载进度 \(Int(fraction * 100))%", en: "Downloading \(Int(fraction * 100))%", fr: "Téléchargement \(Int(fraction * 100)) %", es: "Descargando \(Int(fraction * 100)) %", in: l))
+                let downloaded = model.downloadedBytes
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(s.modelStage.isEmpty ? tr("正在准备下载…", en: "Preparing download...", fr: "Préparation…", es: "Preparando…", in: l) : s.modelStage)
+                            .font(.caption).lineLimit(2)
+                        Spacer()
+                        if fraction > 0 {
+                            Text("\(ByteCountFormatter.string(fromByteCount: Int64(downloaded), countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: Int64(model.bytes), countStyle: .file)) (\(Int(fraction * 100))%)")
+                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    if fraction > 0 {
+                        ProgressView(value: fraction).tint(.jade)
+                    } else {
+                        ProgressView().progressViewStyle(.linear).tint(.jade)
+                    }
+                }
+                .padding(10)
+                .background(Color.jade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        if !s.modelMessage.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(s.modelMessage).font(.caption).textSelection(.enabled)
+                if !model.installed {
+                    HStack(spacing: 10) {
+                        Button(tr("复制 uv 安装命令", en: "Copy uv Install Cmd", fr: "Copier commande uv", es: "Copiar comando uv", in: l)) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("curl -LsSf https://astral.sh/uv/install.sh | sh", forType: .string)
+                        }.controlSize(.small)
+                        Button(tr("查看 GitHub 排查文档", en: "Open GitHub Guide", fr: "Guide GitHub", es: "Guía en GitHub", in: l)) {
+                            NSWorkspace.shared.open(MLXSpeech.guideURL(in: l))
+                        }.buttonStyle(.link).font(.caption)
+                    }
                 }
             }
         }
-        if !s.modelMessage.isEmpty { Text(s.modelMessage) }
         if !s.mlxStatus.isEmpty { Text(s.mlxStatus) }
     }
 }
