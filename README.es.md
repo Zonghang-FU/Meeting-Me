@@ -17,7 +17,7 @@ Transcripción en vivo en tu GPU · Subtítulos bilingües · Preguntas con cont
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía (CN)](GUIDE.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía](GUIDE.es.md)
 
 <img src="docs/images/panel.png" width="550" alt="Panel flotante de Meeting Me mostrando transcripción, traducción y una respuesta con código">
 
@@ -122,7 +122,7 @@ open "dist/Meeting Me.app"
 3. 🗣️ Descarga un paquete de Apple Speech o instala un modelo MLX en **Voz**.
 4. ▶️ ¡Pulsa **Iniciar**! Los subtítulos funcionan genial incluso sin configurar ningún LLM.
 
-Consulta [📖 GUIDE.md](GUIDE.md) para compilación Core ML, instalación de modelos, atajos y resolución de problemas.
+Consulta [📖 GUIDE.es.md](GUIDE.es.md) para compilación Core ML, instalación de modelos, atajos y resolución de problemas.
 
 ---
 

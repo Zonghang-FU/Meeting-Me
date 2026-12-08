@@ -17,7 +17,7 @@ Live GPU transcription · Bilingual captions · Context-aware Q&A · Instant aud
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-English · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Español](README.es.md) · [🚀 Get Started](#get-started) · [📖 Guide (CN)](GUIDE.md)
+English · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Español](README.es.md) · [🚀 Get Started](#get-started) · [📖 Guide](GUIDE.en.md)
 
 <img src="docs/images/panel.png" width="550" alt="Meeting Me floating panel showing live transcript, translation, and a code answer">
 
@@ -122,7 +122,7 @@ open "dist/Meeting Me.app"
 3. 🗣️ Download an Apple Speech pack or install an MLX model in **Speech**.
 4. ▶️ Hit **Start Meeting**! Captions work great even without configuring any LLM.
 
-Check [📖 GUIDE.md](GUIDE.md) for optional Core ML builds, model setup, shortcuts, and troubleshooting.
+Check [📖 GUIDE.en.md](GUIDE.en.md) for optional Core ML builds, model setup, shortcuts, and troubleshooting.
 
 ---
 

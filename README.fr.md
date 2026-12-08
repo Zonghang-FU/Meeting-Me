@@ -17,7 +17,7 @@ Transcription en direct sur GPU · Sous-titres bilingues · Q&R intelligentes ·
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · Français · [Español](README.es.md) · [🚀 Démarrage rapide](#démarrage-rapide) · [📖 Guide (CN)](GUIDE.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · Français · [Español](README.es.md) · [🚀 Démarrage rapide](#démarrage-rapide) · [📖 Guide](GUIDE.fr.md)
 
 <img src="docs/images/panel.png" width="550" alt="Fenêtre flottante Meeting Me affichant la transcription, la traduction et une réponse avec code">
 
@@ -122,7 +122,7 @@ open "dist/Meeting Me.app"
 3. 🗣️ Téléchargez un pack Apple Speech ou installez un modèle MLX dans **Dictée**.
 4. ▶️ Cliquez sur **Démarrer** ! Les sous-titres fonctionnent même sans configurer de LLM.
 
-Voir [📖 GUIDE.md](GUIDE.md) pour Core ML, l’installation des modèles, les raccourcis et le dépannage.
+Voir [📖 GUIDE.fr.md](GUIDE.fr.md) pour Core ML, l’installation des modèles, les raccourcis et le dépannage.
 
 ---
 
