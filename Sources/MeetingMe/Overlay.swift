@@ -102,8 +102,82 @@ struct AnswerView: View {
         }.padding(.vertical, 8)
     }
 }
+struct ModelQuickMenu: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        let selected = s.settings.selectedRoute
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(tr("切换回答模型", en: "Switch Model", fr: "Changer de modèle", es: "Cambiar modelo", in: l))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    s.windows?.closePanelMenu()
+                } label: {
+                    Image(systemName: "xmark").font(.caption)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.escape, modifiers: [])
+            }
+            Divider()
+            let routes = s.settings.enabledRoutes
+            let listHeight = min(260, CGFloat(max(1, routes.count)) * 40)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(routes) { r in
+                        let active = r.id == selected
+                        Button {
+                            s.settings.preferredRoute = r.id
+                            s.windows?.closePanelMenu()
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: active ? "checkmark" : "cpu")
+                                    .font(.caption)
+                                    .foregroundStyle(active ? Color.jade : .secondary)
+                                    .frame(width: 14)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 4) {
+                                        Text(r.provider.title(in: l))
+                                            .font(.caption.weight(.semibold))
+                                        if r.provider.supportsWebSearch {
+                                            Image(systemName: "globe")
+                                                .font(.caption2)
+                                                .foregroundStyle(.blue)
+                                        }
+                                    }
+                                    Text(r.model)
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .background(
+                                active ? Color.jade.opacity(0.12) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(height: listHeight)
+        }
+        .padding(12)
+        .frame(width: 268)
+        .background(.white, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.black.opacity(0.15)))
+        .foregroundStyle(.black).tint(.black).environment(\.colorScheme, .light)
+    }
+}
+
 struct AskBar: View {
     @ObservedObject var s: Session
+    var inPanel = false
     var body: some View {
         let l = s.lang
         VStack(spacing: 7) {
@@ -114,24 +188,25 @@ struct AskBar: View {
                 }
             }
             HStack {
-                Menu {
-                    ForEach(s.settings.enabledRoutes) { r in
-                        Button {
-                            s.settings.preferredRoute = r.id
-                        } label: {
-                            Label(
-                                r.provider.title(in: l) + " · " + r.model,
-                                systemImage: r.id == s.settings.selectedRoute ? "checkmark" : "cpu")
-                        }
-                    }
+                Button {
+                    s.windows?.toggleModelMenu(inPanel: inPanel)
                 } label: {
-                    Text(
-                        s.settings.enabledRoutes.first { $0.id == s.settings.selectedRoute }?.model
-                            ?? tr("选择模型", en: "Model", fr: "Modèle", es: "Modelo", in: l)
-                    )
-                    .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(
+                            s.settings.enabledRoutes.first { $0.id == s.settings.selectedRoute }?.model
+                                ?? tr("选择模型", en: "Model", fr: "Modèle", es: "Modelo", in: l)
+                        )
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: 128).disabled(s.busy || s.settings.enabledRoutes.isEmpty)
+                .buttonStyle(.plain)
+                .frame(maxWidth: 140, alignment: .leading)
+                .disabled(s.busy || s.settings.enabledRoutes.isEmpty)
                 TextField(
                     tr("结合会议内容提问…", en: "Ask about the meeting...", fr: "Poser une question sur la réunion…", es: "Pregunta sobre la reunión…", in: l),
                     text: $s.question, axis: .vertical

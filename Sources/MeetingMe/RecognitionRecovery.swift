@@ -87,14 +87,15 @@ extension Recognition {
                     input, options, src,
                     { text, time, final in
                         guard buffer.generation == token else { return }
-                        if final && backend != .soniox { buffer.commit(through: buffer.lastEnd) }
+                        if final && backend != .soniox && backend != .deepgram { buffer.commit(through: buffer.lastEnd) }
                         emit(text, time, final)
                     },
                     { end in
                         if buffer.generation == token { buffer.commit(through: end) }
                     })
-                if backend == .soniox && !buffer.ended {
-                    throw Failure(tr("Soniox 提前结束了连接", en: "Soniox closed the connection early", fr: "Soniox a fermé la connexion trop tôt", es: "Soniox cerró la conexión antes de tiempo", in: settings.resolvedLanguage))
+                if (backend == .soniox || backend == .deepgram) && !buffer.ended {
+                    let name = backend.title(in: settings.resolvedLanguage)
+                    throw Failure(tr("\(name) 提前结束了连接", en: "\(name) closed the connection early", fr: "\(name) a fermé la connexion trop tôt", es: "\(name) cerró la conexión antes de tiempo", in: settings.resolvedLanguage))
                 }
                 return
             } catch {

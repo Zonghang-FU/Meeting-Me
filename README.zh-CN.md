@@ -57,7 +57,7 @@
 | 🏃 零配置光速上手 | **Apple Speech** —— 下个离线语言包直接开用 |
 | 🚀 榨干 Apple Silicon GPU | **MLX 加速** —— Nemotron 3.5 / Qwen3-ASR 0.6B & 1.7B |
 | 🧩 系统级硬件调度 | **Core ML** —— Nemotron 3.5，由系统自动分配算力 |
-| ☁️ 接入已有云端/自建服务 | **Google Cloud Speech、Groq、Soniox** 或本地 **whisper.cpp** |
+| ☁️ 接入已有云端/自建服务 | **Deepgram 流式、OpenAI Whisper、ElevenLabs、Azure Speech、IBM Watson、NVIDIA Riva、Google Cloud、Groq、Soniox** 或本地 **whisper.cpp** |
 
 📊 **本机实测（M1 Max）**：同一段 6.02 秒英文录音，Nemotron 预热后三次处理中位耗时仅 **MLX 0.24 秒**、**Core ML 1.42 秒**！快到几乎无感。[查看测试方法](GUIDE.md#本地识别)
 
@@ -83,13 +83,13 @@
 - **我应该怎么回答？** 结合你的真实资料，生成可以直接照着说的自然回答。
 - **现在在聊什么？** 走神救星！瞬间理清当前话题，还能顺手给你 3 个高情商追问。
 - **屏幕这段怎么解？** 整屏或自由框选截图发给 AI，代码块自动按比例精致排版 + 一键复制！
-- **会议内临时联网搜索（`🌐 联网`）：** 需要查最新资料时一键临时开启（仅对当前会议生效），自动调用 **DeepSeek / Gemini** 官方联网搜索并优先切换可用模型，关闭即恢复纯上下文回答。
+- **会议内临时联网搜索（`🌐 联网`）：** 需要查最新资料时一键临时开启（仅对当前会议生效），支持 **DeepSeek、Gemini、OpenAI、Anthropic、OpenRouter** 官方联网搜索并自动切换可用模型，关闭即恢复纯上下文回答。
 
-在「设置 → 提示词」里，每个快捷按钮都能改成你的专属风格，比如把“我应该怎么回答”改成：
+在「设置 → 提示词」里，每个快捷按钮都能改成你的专属风格，并支持独立的**默认回答语言**（预选或自定义输入，通过 `{targetlanguage}` 变量传入，手动改写提示词可直接覆盖）：
 
 > 用我的项目资料回答对方最后一个尚未解决的问题。先给一句可以直接说出口的结论，再给一个具体例子。资料里没有的数字不要猜。
 
-支持 **Gemini、Groq、DeepSeek** 和任意 **OpenAI 兼容接口（含本机 Ollama）**，每个供应商可**多选多个模型**，小窗里随时切换并自动故障转移。切换界面语言（简体中文 / English / Français / Español）后，所有预设提示词与 AI 回答语言也会同步切换！
+支持 **OpenAI 原生、Anthropic (Claude)、Gemini、DeepSeek、OpenRouter、Groq、NVIDIA NIM、LiteLLM、Sidrune、9Router、AgentRouter** 及任意 **OpenAI 第三方/兼容接口（含本机 Ollama）**；菜单按需添加密钥与多模型、支持**鼠标拖拽排序**并自动故障转移，密钥统一保存在单条目 macOS 钥匙串保险库中！
 
 ### 04 · 📂 歌词同步回放 + 批量管理 + 设置与会议目录分离
 打开「会议记录」，可导入本地音视频或回看历史会议：支持**音乐歌词式高亮同步回放**（单击定位、双击播放、智能防打扰滚动）、垂直对齐的波形与进度条、**批量删除**，且 `Settings/` 与 `Meetings/` 目录完全分离不怕误删配置。散会还能自动生成结构化纪要——总结严格只看原始转录，你的私密提问和背景资料绝不会混进去。
@@ -98,11 +98,11 @@
 
 ## 🚀 快速开始
 
-需要 **Apple Silicon Mac** 与 **macOS 26.4+**。
+需要 **Apple Silicon Mac** 与 **macOS 15.0+（Sequoia）**。*（系统原生 Apple Speech 离线识别与 Apple 离线翻译需要 macOS 26.0+，macOS 26.4+ 自动启用低延迟翻译策略；macOS 15 完整支持 Nemotron Core ML、MLX、Whisper、云端转录、Google / DeepL / Ollama / Google Live 翻译、WebRTC AEC3 与隐身模式。）*
 
 ### 方式一 · 直接下载免编译版（推荐，无需 Xcode）
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v1.6-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v1.7-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `Applications`（应用程序）即可安装。
 3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
 

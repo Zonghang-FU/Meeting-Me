@@ -204,10 +204,10 @@ enum Page: Hashable { case home, settings, history }
                 Reply(
                     question: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l),
                     answer: tr(
-                        "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。",
-                        en: "No web-search model is configured. Please enable a DeepSeek or Gemini model in Settings → Models.",
-                        fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.",
-                        es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.",
+                        "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。",
+                        en: "No web-search model is configured. Please enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.",
+                        fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.",
+                        es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.",
                         in: l),
                     model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
                 )
@@ -305,9 +305,21 @@ enum Page: Hashable { case home, settings, history }
         if next.translationVisible {
             next.windowTranslation = false
         } else {
+            if next.translator == .off {
+                if SystemCapabilities.supportsHeadlessAppleTranslation {
+                    next.translator = .apple
+                } else {
+                    flash(tr(
+                        "请先在「设置 → 翻译」中选择翻译方式（Google / DeepL / Ollama）。",
+                        en: "Choose a translation engine (Google, DeepL, or Ollama) in Settings → Translate first.",
+                        fr: "Choisis d'abord un moteur de traduction (Google, DeepL ou Ollama) dans Réglages → Traduire.",
+                        es: "Elige primero un motor de traducción (Google, DeepL u Ollama) en Ajustes → Traducir.",
+                        in: lang))
+                    return
+                }
+            }
             next.windowTranslation = true
             if next.translatedLines == 0 { next.translatedLines = 2 }
-            if next.translator == .off { next.translator = .apple }
         }
         settings = next
     }
@@ -388,6 +400,7 @@ enum Page: Hashable { case home, settings, history }
     }
     func addFiles(live: Bool) {
         let panel = NSOpenPanel()
+        if settings.stealth { panel.sharingType = .none }
         panel.allowsMultipleSelection = true
         panel.message = tr(
             "添加可提取文字的 PDF、Word、RTF、Markdown、代码或纯文本。提取的文字会随提问发送。",
@@ -837,10 +850,10 @@ enum Page: Hashable { case home, settings, history }
                     Reply(
                         question: title,
                         answer: tr(
-                            "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。",
-                            en: "No web-search model is configured. Please enable a DeepSeek or Gemini model in Settings → Models.",
-                            fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.",
-                            es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.",
+                            "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。",
+                            en: "No web-search model is configured. Please enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.",
+                            fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.",
+                            es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.",
                             in: l),
                         model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
                     )

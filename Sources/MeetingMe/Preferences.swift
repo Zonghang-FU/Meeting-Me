@@ -60,23 +60,32 @@ struct Preferences: View {
             case .audio: AudioSettings(s: s)
             case .speech: SpeechSettings(s: s).disabled(s.active || s.changing || s.importing)
             case .translation: TranslationSettings(s: s).disabled(s.active || s.changing)
-            case .models: ModelSettings(s: s)
+            case .models: ModelSettings(s: s, onOpenSecrets: { tab = .secrets })
             case .shortcuts: if let keys = s.windows?.keys { ShortcutEditor(s: s, keys: keys) }
             case .prompts: PromptSettings(s: s)
             case .appearance: Form { AppearanceSettings(s: s) }.formStyle(.grouped)
             case .general:
                 Form {
-                    Section(tr("语言", en: "Language", fr: "Langue", es: "Idioma", in: l)) {
-                        Picker(tr("界面与默认回答语言", en: "Interface & Default Reply Language", fr: "Langue de l'interface et des réponses", es: "Idioma de la interfaz y respuestas", in: l), selection: $s.settings.uiLanguage) {
+                    Section(tr("界面语言", en: "Interface Language", fr: "Langue de l'interface", es: "Idioma de la interfaz", in: l)) {
+                        Picker(tr("应用界面语言", en: "App Interface Language", fr: "Langue de l'application", es: "Idioma de la aplicación", in: l), selection: $s.settings.uiLanguage) {
                             ForEach(AppLanguage.allCases) { choice in
                                 Text(choice.pickerLabel(in: l)).tag(choice)
                             }
                         }
                         Text(tr(
-                            "切换后立即更新界面文案，以及所有未自定义的预设提示词与回答语言。",
-                            en: "Immediately updates the UI as well as all non-customized default prompts and AI reply language.",
-                            fr: "Met immédiatement à jour l'interface, les prompts par défaut non modifiés et la langue des réponses IA.",
-                            es: "Actualiza de inmediato la interfaz, los prompts predeterminados sin personalizar y el idioma de respuesta de la IA.",
+                            "仅控制界面文案与默认提示词模板语言，不影响单独设置的 AI 回答语言。",
+                            en: "Controls app interface labels and default prompt templates independently of your AI reply language.",
+                            fr: "Contrôle la langue de l'interface et des modèles de prompts, indépendamment de la langue des réponses IA.",
+                            es: "Controla la interfaz y las plantillas de prompts de forma independiente del idioma de respuesta de la IA.",
+                            in: l)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Section(tr("AI 默认回答语言", en: "Default AI Reply Language", fr: "Langue par défaut des réponses IA", es: "Idioma predeterminado de respuestas IA", in: l)) {
+                        ReplyLanguagePicker(replyLanguage: $s.settings.replyLanguage, uiLanguage: l)
+                        Text(tr(
+                            "通过 {targetlanguage} 变量传入提示词；手动修改某条提示词并去掉 {targetlanguage} 时，可直接覆盖此设置。",
+                            en: "Passed to prompts via {targetlanguage}. Editing a prompt without {targetlanguage} overrides this setting.",
+                            fr: "Transmis aux prompts via {targetlanguage}. Modifier un prompt sans {targetlanguage} remplace ce réglage.",
+                            es: "Se pasa a los prompts mediante {targetlanguage}. Editar un prompt sin {targetlanguage} anula este ajuste.",
                             in: l)).font(.caption).foregroundStyle(.secondary)
                     }
                     Section(tr("自动结束", en: "Auto-Stop", fr: "Arrêt automatique", es: "Cierre automático", in: l)) {
@@ -114,6 +123,13 @@ struct Preferences: View {
                             in: l))
                     }
                     IconSettings(s: s)
+                    Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.6"
+                        LabeledContent("Meeting Me", value: "v\(version)")
+                        Text("Zonghang FU   ·   Made with love in Paris")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }.formStyle(.grouped)
             case .secrets: Secrets(s: s)
             }
@@ -203,8 +219,17 @@ struct SpeechSettings: View {
     @State private var checked = Set<String>()
     @State private var status = ""
     @State private var working = false
+    @State private var configuringSecret: SecretTarget?
+    @State private var secretRevision = 0
     func refresh() async {
         let choices = s.settings.speechPacks
+        guard #available(macOS 26.0, *) else {
+            resolved = [:]
+            installed = []
+            reserved = []
+            checked = Set(choices)
+            return
+        }
         var locales = [String: Locale]()
         for code in choices {
             locales[code] = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: code))
@@ -218,6 +243,7 @@ struct SpeechSettings: View {
         checked = Set(choices)
     }
     func release(_ code: String) {
+        guard #available(macOS 26.0, *) else { return }
         let l = s.lang
         guard let locale = resolved[code] else { return }
         working = true
@@ -245,10 +271,13 @@ struct SpeechSettings: View {
     }
     var body: some View {
         let l = s.lang
+        let _ = secretRevision
+        let selectable = s.settings.selectableASRChoices()
+        let configuredOnline = ASR.onlineChoices.filter { s.settings.isOnlineASRConfigured($0) }
         Form {
             Section(tr("语音识别", en: "Speech Recognition", fr: "Reconnaissance vocale", es: "Reconocimiento de voz", in: l)) {
                 Picker(tr("转录服务", en: "Transcription Engine", fr: "Moteur de transcription", es: "Motor de transcripción", in: l), selection: $s.settings.asr) {
-                    ForEach(ASR.allCases, id: \.self) { Text($0.title(in: l)).tag($0) }
+                    ForEach(selectable, id: \.self) { Text($0.title(in: l)).tag($0) }
                 }
                 LanguageChoice(
                     title: tr("主要语言", en: "Primary Language", fr: "Langue principale", es: "Idioma principal", in: l),
@@ -267,69 +296,196 @@ struct SpeechSettings: View {
                     PreparationView(model: s.preparation, controls: true, lang: l)
                 case .soniox:
                     TextField(tr("流式模型", en: "Streaming Model", fr: "Modèle streaming", es: "Modelo en streaming", in: l), text: $s.settings.sonioxModel)
+                case .deepgram:
+                    TextField(tr("Deepgram 模型", en: "Deepgram Model", fr: "Modèle Deepgram", es: "Modelo Deepgram", in: l), text: $s.settings.deepgramModel)
+                    HStack(spacing: 6) {
+                        Text(tr("实时流式 WebSocket（自动识别使用 language=multi）", en: "Real-time streaming WebSocket (uses language=multi on Auto)", fr: "Streaming WebSocket temps réel (language=multi en Auto)", es: "WebSocket en tiempo real (usa language=multi en Auto)", in: l))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(["nova-3", "nova-2"], id: \.self) { m in
+                            Button(m) { s.settings.deepgramModel = m }.controlSize(.mini)
+                        }
+                    }
+                case .openai:
+                    TextField(tr("OpenAI 转录模型", en: "OpenAI STT Model", fr: "Modèle STT OpenAI", es: "Modelo STT OpenAI", in: l), text: $s.settings.openaiSTTModel)
+                    HStack(spacing: 6) {
+                        Text(tr("复用「密钥」页中的 OpenAI API Key", en: "Shares the OpenAI API key configured in Keys", fr: "Partage la clé API OpenAI configurée dans Clés", es: "Comparte la clave API de OpenAI de Claves", in: l))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"], id: \.self) { m in
+                            Button(m) { s.settings.openaiSTTModel = m }.controlSize(.mini)
+                        }
+                    }
+                case .elevenlabs:
+                    TextField(tr("ElevenLabs 模型", en: "ElevenLabs Model", fr: "Modèle ElevenLabs", es: "Modelo ElevenLabs", in: l), text: $s.settings.elevenlabsModel)
+                    Text(tr("使用 Scribe API（/v1/speech-to-text），请在「密钥」页配置 ElevenLabs API Key。", en: "Uses Scribe API (/v1/speech-to-text). Set ElevenLabs key in Keys.", fr: "Utilise l'API Scribe (/v1/speech-to-text). Renseigne la clé dans Clés.", es: "Usa la API Scribe (/v1/speech-to-text). Configura la clave en Claves.", in: l))
+                        .font(.caption).foregroundStyle(.secondary)
+                case .azure:
+                    TextField(tr("Azure 服务区域（如 eastus）", en: "Azure Region (e.g. eastus)", fr: "Région Azure (ex. eastus)", es: "Región Azure (p. ej. eastus)", in: l), text: $s.settings.azureSpeechRegion)
+                    HStack(spacing: 6) {
+                        Text(tr("使用 Azure Fast Transcription API，密钥在「密钥」页配置", en: "Uses Azure Fast Transcription API; set key in Keys", fr: "Utilise Azure Fast Transcription ; clé dans Clés", es: "Usa Azure Fast Transcription; clave en Claves", in: l))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(["eastus", "westeurope", "eastasia", "japaneast"], id: \.self) { r in
+                            Button(r) { s.settings.azureSpeechRegion = r }.controlSize(.mini)
+                        }
+                    }
+                case .ibmWatson:
+                    TextField(tr("IBM Watson 实例地址", en: "IBM Watson Instance URL", fr: "URL d'instance IBM Watson", es: "URL de instancia IBM Watson", in: l), text: $s.settings.ibmWatsonURL)
+                    TextField(tr("语言模型（留空自动匹配）", en: "Language Model (blank = auto)", fr: "Modèle de langue (vide = auto)", es: "Modelo de idioma (vacío = auto)", in: l), text: $s.settings.ibmWatsonModel)
+                    Text(tr("例：https://api.us-south.speech-to-text.watson.cloud.ibm.com/instances/<id>，密钥在「密钥」页配置。", en: "e.g. https://api.us-south.speech-to-text.watson.cloud.ibm.com/instances/<id>. Set IAM key in Keys.", fr: "Ex. https://api.us-south.speech-to-text.watson.cloud.ibm.com/instances/<id>. Clé IAM dans Clés.", es: "Ej. https://api.us-south.speech-to-text.watson.cloud.ibm.com/instances/<id>. Clave IAM en Claves.", in: l))
+                        .font(.caption).foregroundStyle(.secondary)
+                case .nvidiaRiva:
+                    TextField(tr("NVIDIA Riva / NIM 地址", en: "NVIDIA Riva / NIM Endpoint", fr: "Endpoint NVIDIA Riva / NIM", es: "Endpoint NVIDIA Riva / NIM", in: l), text: $s.settings.nvidiaRivaURL)
+                    TextField(tr("模型名称（可选）", en: "Model Name (optional)", fr: "Nom du modèle (optionnel)", es: "Nombre del modelo (opcional)", in: l), text: $s.settings.nvidiaRivaModel)
+                    Text(tr("支持本地 Riva/NIM HTTP 端点（默认 http://127.0.0.1:9000/v1/audio/transcriptions），如已配置 NVIDIA 密钥会自动携带。", en: "Supports local Riva/NIM HTTP REST endpoints (default http://127.0.0.1:9000/v1/audio/transcriptions) and reuses the NVIDIA key if set.", fr: "Compatible avec Riva/NIM HTTP REST (défaut http://127.0.0.1:9000/v1/audio/transcriptions) ; réutilise la clé NVIDIA si définie.", es: "Compatible con endpoints HTTP REST de Riva/NIM (por defecto http://127.0.0.1:9000/v1/audio/transcriptions); reutiliza la clave NVIDIA si existe.", in: l))
+                        .font(.caption).foregroundStyle(.secondary)
                 default: EmptyView()
                 }
             }
-            if s.settings.asr != .apple {
+            Section {
+                if configuredOnline.isEmpty {
+                    Text(tr(
+                        "尚未配置任何联网转录服务。点击右上角「添加联网转录」按需配置，打开后才会出现在上方转录服务菜单中。",
+                        en: "No online STT services configured yet. Click Add Online STT to configure one; only configured & enabled engines appear in the engine picker above.",
+                        fr: "Aucun service STT en ligne configuré. Clique sur Ajouter STT en ligne pour en activer.",
+                        es: "Sin servicios STT en línea configurados. Pulsa Añadir STT en línea para activar los que necesites.",
+                        in: l))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(configuredOnline, id: \.self) { engine in
+                        HStack {
+                            Toggle(
+                                engine.title(in: l),
+                                isOn: Binding(
+                                    get: { s.settings.enabledOnlineASR.contains(engine) },
+                                    set: { s.settings.setOnlineASR(engine, enabled: $0) }
+                                )
+                            )
+                            Spacer()
+                            if let target = SecretTarget.forOnlineASR(engine) {
+                                Button(tr("配置", en: "Edit", fr: "Modifier", es: "Editar", in: l)) {
+                                    configuringSecret = target
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption)
+                            }
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(tr("联网转录服务（仅已配置且打开项可选）", en: "Online STT Services (Configured & Enabled Only)", fr: "Services STT en ligne (configurés et activés)", es: "Servicios STT en línea (configurados y activos)", in: l))
+                    Spacer()
+                    Menu {
+                        ForEach(ASR.onlineChoices, id: \.self) { engine in
+                            let configured = s.settings.isOnlineASRConfigured(engine)
+                            Button {
+                                if engine == .whisper || (engine == .nvidiaRiva && configured) {
+                                    s.settings.setOnlineASR(engine, enabled: true)
+                                    s.settings.asr = engine
+                                } else if configured {
+                                    s.settings.setOnlineASR(engine, enabled: true)
+                                    s.settings.asr = engine
+                                } else if engine == .nvidiaRiva {
+                                    s.settings.setOnlineASR(.nvidiaRiva, enabled: true)
+                                    s.settings.asr = .nvidiaRiva
+                                } else if let target = SecretTarget.forOnlineASR(engine) {
+                                    configuringSecret = target
+                                }
+                            } label: {
+                                Text((configured ? "✓ " : "") + engine.title(in: l))
+                            }
+                        }
+                    } label: {
+                        Label(tr("添加联网转录", en: "Add Online STT", fr: "Ajouter STT en ligne", es: "Añadir STT en línea", in: l), systemImage: "plus")
+                            .font(.caption)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
+            if (SystemCapabilities.supportsAppleSpeechAnalyzer && s.settings.asr != .apple) || !s.settings.asr.isLocal {
                 Section(tr("备用转录", en: "Fallback Transcription", fr: "Transcription de secours", es: "Transcripción de respaldo", in: l)) {
                     if !s.settings.asr.isLocal {
                         Picker(tr("联网失败时", en: "On Cloud Failure", fr: "En cas d'erreur cloud", es: "Si falla la nube", in: l), selection: $s.settings.backupASR) {
-                            ForEach(ASR.localChoices, id: \.self) { Text($0.title(in: l)).tag($0) }
+                            ForEach(ASR.availableLocalChoices, id: \.self) { Text($0.title(in: l)).tag($0) }
                         }
                         if let model = s.settings.backupASR.localModel { MLXControls(s: s, model: model) }
                         if s.settings.backupASR == .nemo { PreparationView(model: s.preparation, controls: true, lang: l) }
                     }
-                    LanguageChoice(
-                        title: tr("Apple 备用语言", en: "Apple Fallback Language", fr: "Langue de secours Apple", es: "Idioma de respaldo Apple", in: l),
-                        code: $s.settings.appleBackupLanguage,
-                        apple: true, installed: installed, inherit: true, backup: true, lang: l)
+                    if SystemCapabilities.supportsAppleSpeechAnalyzer {
+                        LanguageChoice(
+                            title: tr("Apple 备用语言", en: "Apple Fallback Language", fr: "Langue de secours Apple", es: "Idioma de respaldo Apple", in: l),
+                            code: $s.settings.appleBackupLanguage,
+                            apple: true, installed: installed, inherit: true, backup: true, lang: l)
+                    }
                 }
             }
-            if s.settings.asr == .apple && [s.settings.speech, s.settings.micSpeech].contains("auto") {
+            if SystemCapabilities.supportsAppleSpeechAnalyzer && s.settings.asr == .apple && [s.settings.speech, s.settings.micSpeech].contains("auto") {
                 Section(tr("自动识别所需模型", en: "Model Required for Auto-Detect", fr: "Modèle requis pour l'auto-détection", es: "Modelo necesario para detección automática", in: l)) {
                     MLXControls(s: s, model: .small)
                 }
             }
-            Section {
-                ForEach(s.settings.speechPacks, id: \.self) { code in
-                    HStack {
-                        Text(SpeechLanguages.name(code, in: l))
-                        Spacer()
-                        if !checked.contains(code) {
-                            ProgressView().controlSize(.small)
-                        } else if resolved[code] == nil {
-                            Text(tr("不支持此语言", en: "Unsupported", fr: "Non pris en charge", es: "No compatible", in: l)).foregroundStyle(.secondary)
-                        } else if installed.contains(code) {
-                            Text(tr("已离线", en: "Offline Ready", fr: "Hors ligne", es: "Sin conexión", in: l)).foregroundStyle(.secondary)
-                            Menu {
-                                if reserved.contains(code) {
-                                    Button(tr("取消保留，由系统按需清理", en: "Release Reservation", fr: "Libérer la réservation", es: "Liberar reserva", in: l)) { release(code) }
-                                } else {
-                                    Button(tr("保持离线可用", en: "Keep Available Offline", fr: "Garder hors ligne", es: "Mantener sin conexión", in: l)) { install(code) }
+            if SystemCapabilities.supportsAppleSpeechAnalyzer {
+                Section {
+                    ForEach(s.settings.speechPacks, id: \.self) { code in
+                        HStack {
+                            Text(SpeechLanguages.name(code, in: l))
+                            Spacer()
+                            if !checked.contains(code) {
+                                ProgressView().controlSize(.small)
+                            } else if resolved[code] == nil {
+                                Text(tr("不支持此语言", en: "Unsupported", fr: "Non pris en charge", es: "No compatible", in: l)).foregroundStyle(.secondary)
+                            } else if installed.contains(code) {
+                                Text(tr("已离线", en: "Offline Ready", fr: "Hors ligne", es: "Sin conexión", in: l)).foregroundStyle(.secondary)
+                                Menu {
+                                    if reserved.contains(code) {
+                                        Button(tr("取消保留，由系统按需清理", en: "Release Reservation", fr: "Libérer la réservation", es: "Liberar reserva", in: l)) { release(code) }
+                                    } else {
+                                        Button(tr("保持离线可用", en: "Keep Available Offline", fr: "Garder hors ligne", es: "Mantener sin conexión", in: l)) { install(code) }
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
                                 }
-                            } label: {
-                                Image(systemName: "ellipsis.circle")
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().disabled(working)
+                            } else {
+                                Button(tr("下载", en: "Download", fr: "Télécharger", es: "Descargar", in: l)) { install(code) }.disabled(working)
                             }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().disabled(working)
-                        } else {
-                            Button(tr("下载", en: "Download", fr: "Télécharger", es: "Descargar", in: l)) { install(code) }.disabled(working)
                         }
                     }
-                }
-                if !status.isEmpty { Text(status).font(.callout) }
-            } header: {
-                HStack {
-                    Text(tr("Apple Speech 离线语言", en: "Apple Speech Offline Languages", fr: "Langues hors ligne Apple Speech", es: "Idiomas sin conexión de Apple Speech", in: l))
-                    Spacer()
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
+                    if !status.isEmpty { Text(status).font(.callout) }
+                } header: {
+                    HStack {
+                        Text(tr("Apple Speech 离线语言", en: "Apple Speech Offline Languages", fr: "Langues hors ligne Apple Speech", es: "Idiomas sin conexión de Apple Speech", in: l))
+                        Spacer()
+                        Button {
+                            Task { await refresh() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(tr("刷新语言包", en: "Refresh Language Packs", fr: "Actualiser les packs", es: "Actualizar idiomas", in: l))
                     }
-                    .buttonStyle(.plain).accessibilityLabel(tr("刷新语言包", en: "Refresh Language Packs", fr: "Actualiser les packs", es: "Actualizar idiomas", in: l))
+                }
+            } else {
+                Section("Apple Speech") {
+                    Text(tr(
+                        "Apple Speech 离线转录需要 macOS 26 及以上版本。在 macOS 15 上可使用 Nemotron 3.5（Core ML / MLX）、Qwen3-ASR（MLX）、本地 Whisper 或云端转录服务。",
+                        en: "Apple Speech offline transcription requires macOS 26 or later. On macOS 15, use Nemotron 3.5 (Core ML / MLX), Qwen3-ASR (MLX), Local Whisper, or a cloud transcription engine.",
+                        fr: "La transcription hors ligne Apple Speech nécessite macOS 26 ou ultérieur. Sous macOS 15, utilise Nemotron 3.5 (Core ML / MLX), Qwen3-ASR (MLX), Whisper local ou un service cloud.",
+                        es: "La transcripción sin conexión de Apple Speech requiere macOS 26 o posterior. En macOS 15, usa Nemotron 3.5 (Core ML / MLX), Qwen3-ASR (MLX), Whisper local o un motor en la nube.",
+                        in: l)).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }.formStyle(.grouped).task(id: s.settings.speechPacks) { await refresh() }
+            .sheet(item: $configuringSecret) { target in
+                SecretEditorSheet(s: s, target: target, lang: l, enableSTTOnSave: true) {
+                    secretRevision += 1
+                    if let asr = target.associatedOnlineASR, s.settings.isOnlineASRConfigured(asr) {
+                        s.settings.setOnlineASR(asr, enabled: true)
+                    }
+                }
+            }
     }
 }
 struct MLXControls: View {
@@ -391,12 +547,12 @@ struct TranslationSettings: View {
         Form {
             Section(tr("实时字幕", en: "Live Captions", fr: "Sous-titres en direct", es: "Subtítulos en vivo", in: l)) {
                 Picker(tr("翻译方式", en: "Translation Engine", fr: "Moteur de traduction", es: "Motor de traducción", in: l), selection: $s.settings.translator) {
-                    ForEach(Translator.allCases, id: \.self) { Text($0.title(in: l)).tag($0) }
+                    ForEach(Translator.availableCases, id: \.self) { Text($0.title(in: l)).tag($0) }
                 }
                 Toggle(tr("同时翻译麦克风转录", en: "Also translate microphone transcript", fr: "Traduire aussi le micro", es: "Traducir también el micrófono", in: l), isOn: $s.settings.translateMic)
                 if (s.settings.translateMic || s.settings.mode == .room) && s.settings.translator == .live {
                     Picker(tr("麦克风文本翻译", en: "Microphone Text Translation", fr: "Traduction texte du micro", es: "Traducción de texto del micrófono", in: l), selection: $s.settings.micTranslator) {
-                        ForEach([Translator.apple, .google, .deepl, .ollama], id: \.self) { Text($0.title(in: l)).tag($0) }
+                        ForEach(Translator.availableMicChoices, id: \.self) { Text($0.title(in: l)).tag($0) }
                     }
                 }
                 Picker(tr("原文语言", en: "Source Language", fr: "Langue source", es: "Idioma de origen", in: l), selection: $s.settings.source) {
@@ -465,31 +621,46 @@ struct TranslationSettings: View {
                 }
             }
             Section(tr("Apple 离线备用", en: "Apple Offline Fallback", fr: "Secours hors ligne Apple", es: "Respaldo sin conexión de Apple", in: l)) {
-                Text(tr(
-                    "已安装且能译为 \(s.settings.target) 的语言",
-                    en: "Installed languages that can translate to \(s.settings.target)",
-                    fr: "Langues installées pouvant traduire vers \(s.settings.target)",
-                    es: "Idiomas instalados que pueden traducir a \(s.settings.target)",
-                    in: l))
-                Text(
-                    installed.isEmpty
-                        ? tr("未检测到可用语言对", en: "No installed language pairs found", fr: "Aucune paire de langues installée", es: "No se encontraron pares instalados", in: l)
-                        : installed.sorted().map { L10n.languageName($0, in: l) }.joined(separator: tr("、", en: ", ", fr: ", ", es: ", ", in: l)))
-                HStack {
-                    Button(tr("下载所选语言对", en: "Download Language Pair", fr: "Télécharger la paire", es: "Descargar par de idiomas", in: l)) {
-                        download = .init(
-                            source: .init(identifier: s.settings.source),
-                            target: .init(identifier: s.settings.target), preferredStrategy: .lowLatency)
-                        download?.invalidate()
-                    }.disabled(s.settings.source == "auto" || s.settings.source == s.settings.target)
-                    Button(tr("刷新", en: "Refresh", fr: "Actualiser", es: "Actualizar", in: l)) { Task { await refresh() } }
+                if SystemCapabilities.supportsHeadlessAppleTranslation {
+                    Text(tr(
+                        "已安装且能译为 \(s.settings.target) 的语言",
+                        en: "Installed languages that can translate to \(s.settings.target)",
+                        fr: "Langues installées pouvant traduire vers \(s.settings.target)",
+                        es: "Idiomas instalados que pueden traducir a \(s.settings.target)",
+                        in: l))
+                    Text(
+                        installed.isEmpty
+                            ? tr("未检测到可用语言对", en: "No installed language pairs found", fr: "Aucune paire de langues installée", es: "No se encontraron pares instalados", in: l)
+                            : installed.sorted().map { L10n.languageName($0, in: l) }.joined(separator: tr("、", en: ", ", fr: ", ", es: ", ", in: l)))
+                    HStack {
+                        Button(tr("下载所选语言对", en: "Download Language Pair", fr: "Télécharger la paire", es: "Descargar par de idiomas", in: l)) {
+                            if #available(macOS 26.4, *) {
+                                download = .init(
+                                    source: .init(identifier: s.settings.source),
+                                    target: .init(identifier: s.settings.target), preferredStrategy: .lowLatency)
+                            } else {
+                                download = .init(
+                                    source: .init(identifier: s.settings.source),
+                                    target: .init(identifier: s.settings.target))
+                            }
+                            download?.invalidate()
+                        }.disabled(s.settings.source == "auto" || s.settings.source == s.settings.target)
+                        Button(tr("刷新", en: "Refresh", fr: "Actualiser", es: "Actualizar", in: l)) { Task { await refresh() } }
+                    }
+                    Text(tr(
+                        "下载时先指定原文语言，完成后可切回自动识别。",
+                        en: "Pick a specific source language to download; you can switch back to Auto-Detect afterward.",
+                        fr: "Choisis d'abord une langue source pour télécharger, puis repasse en Automatique.",
+                        es: "Elige primero un idioma de origen para descargar; luego puedes volver a Automático.",
+                        in: l)).font(.caption)
+                } else {
+                    Text(tr(
+                        "Apple 离线翻译需要 macOS 26 及以上版本。在 macOS 15 上可使用 Google Live Translate、Google 翻译、DeepL 或本地 Ollama 翻译。",
+                        en: "Apple offline translation requires macOS 26 or later. On macOS 15, use Google Live Translate, Google Translate, DeepL, or local Ollama.",
+                        fr: "La traduction hors ligne Apple nécessite macOS 26 ou ultérieur. Sous macOS 15, utilise Google Live Translate, Google Traduction, DeepL ou Ollama en local.",
+                        es: "La traducción sin conexión de Apple requiere macOS 26 o posterior. En macOS 15, usa Google Live Translate, Google Traductor, DeepL u Ollama local.",
+                        in: l)).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(tr(
-                    "下载时先指定原文语言，完成后可切回自动识别。",
-                    en: "Pick a specific source language to download; you can switch back to Auto-Detect afterward.",
-                    fr: "Choisis d'abord une langue source pour télécharger, puis repasse en Automatique.",
-                    es: "Elige primero un idioma de origen para descargar; luego puedes volver a Automático.",
-                    in: l)).font(.caption)
                 if !status.isEmpty { Text(status) }
             }
         }.formStyle(.grouped).task(id: s.settings.target) { await refresh() }
@@ -504,204 +675,67 @@ struct TranslationSettings: View {
             }
     }
 }
-struct ModelSettings: View {
-    @ObservedObject var s: Session
-    @State private var lists = [Provider: [String]]()
-    @State private var message = ""
-    @State private var pickingProvider: Provider?
-    @State private var fetching: Provider?
-    private func fetchModels(for p: Provider) async {
-        let lang = s.lang
-        fetching = p
-        defer { if fetching == p { fetching = nil } }
-        do {
-            let ids = try await Models.list(p, s.settings)
-            lists[p] = ids
-            message = tr(
-                "\(p.title(in: lang)) 返回 \(ids.count) 个模型，可单选或多选。",
-                en: "\(p.title(in: lang)) returned \(ids.count) models. Select one or more.",
-                fr: "\(p.title(in: lang)) a renvoyé \(ids.count) modèles. Sélectionne un ou plusieurs.",
-                es: "\(p.title(in: lang)) devolvió \(ids.count) modelos. Elige uno o varios.",
-                in: lang)
-        } catch { message = error.localizedDescription }
-    }
-    var body: some View {
-        let l = s.lang
-        Form {
-            Section(tr("按从上到下的顺序尝试已启用模型", en: "Enabled models are tried from top to bottom", fr: "Les modèles activés sont essayés dans l'ordre", es: "Los modelos activados se prueban de arriba abajo", in: l)) {
-                Text(tr(
-                    "请求失败或没有内容时，完整资料会发送给下一个启用的模型。截图需要支持图片的模型。每个供应商可多选多个模型。",
-                    en: "If a request fails or returns empty, the full context is sent to the next enabled model. Screenshots require a vision-capable model. You can select multiple models per provider.",
-                    fr: "En cas d'échec ou de réponse vide, le contexte complet passe au modèle activé suivant. Les captures nécessitent un modèle vision. Tu peux choisir plusieurs modèles par fournisseur.",
-                    es: "Si una solicitud falla o viene vacía, el contexto completo pasa al siguiente modelo activado. Las capturas requieren un modelo con visión. Puedes elegir varios modelos por proveedor.",
-                    in: l))
-                TextField(tr("OpenAI 兼容地址（含 /v1）", en: "OpenAI-Compatible Base URL (including /v1)", fr: "URL compatible OpenAI (avec /v1)", es: "URL compatible con OpenAI (incluyendo /v1)", in: l), text: $s.settings.endpoint)
-                Toggle(tr("结束后自动请求会议总结", en: "Automatically summarize when a meeting ends", fr: "Générer un compte rendu automatiquement à la fin", es: "Generar resumen automáticamente al finalizar", in: l), isOn: $s.settings.autoSummary)
-                if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
-            }
-            ForEach($s.settings.routes) { $route in
-                Section {
-                    HStack {
-                        Toggle(route.provider.title(in: l), isOn: $route.enabled)
-                        Spacer()
-                        Button(tr("上移", en: "Up", fr: "Monter", es: "Subir", in: l)) { move(route, -1) }
-                        Button(tr("下移", en: "Down", fr: "Descendre", es: "Bajar", in: l)) { move(route, 1) }
-                        Button(tr("移除", en: "Remove", fr: "Retirer", es: "Quitar", in: l)) { s.settings.routes.removeAll { $0.id == route.id } }
-                    }
-                    HStack {
-                        TextField(tr("模型 ID", en: "Model ID", fr: "ID du modèle", es: "ID del modelo", in: l), text: $route.model)
-                        Button(
-                            fetching == route.provider
-                                ? tr("获取中…", en: "Fetching...", fr: "Chargement…", es: "Obteniendo…", in: l)
-                                : tr("获取模型", en: "Fetch", fr: "Lister", es: "Obtener", in: l)
-                        ) {
-                            let p = route.provider
-                            Task { await fetchModels(for: p) }
-                        }.disabled(fetching == route.provider)
-                        Button(tr("选择模型", en: "Select Models", fr: "Choisir", es: "Elegir", in: l)) {
-                            pickingProvider = route.provider
-                        }.frame(minWidth: 96)
-                    }
-                }
-            }
-            Menu(tr("添加备用模型", en: "Add Fallback Model", fr: "Ajouter un modèle de secours", es: "Añadir modelo de respaldo", in: l)) {
-                ForEach(Provider.allCases, id: \.self) { p in
-                    Button(p.title(in: l)) { s.settings.routes.append(ModelRoute(provider: p)) }
-                }
-            }
-        }.formStyle(.grouped)
-            .sheet(item: $pickingProvider) { provider in
-                ModelPickerSheet(
-                    s: s,
-                    provider: provider,
-                    models: Binding(get: { lists[provider] ?? [] }, set: { lists[provider] = $0 })
-                )
-            }
-    }
-    func move(_ route: ModelRoute, _ delta: Int) {
-        guard let i = s.settings.routes.firstIndex(of: route), s.settings.routes.indices.contains(i + delta) else {
-            return
-        }
-        s.settings.routes.swapAt(i, i + delta)
-    }
-}
-extension Provider: Identifiable { var id: String { rawValue } }
-private struct ModelPickerSheet: View {
-    @ObservedObject var s: Session
-    let provider: Provider
-    @Binding var models: [String]
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var loading = false
-    @State private var error = ""
-
-    private var filtered: [String] {
-        let q = query.clean.lowercased()
-        guard !q.isEmpty else { return models }
-        return models.filter { $0.lowercased().contains(q) }
-    }
-
-    private func load() async {
-        loading = true; error = ""
-        defer { loading = false }
-        do {
-            models = try await Models.list(provider, s.settings)
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    var body: some View {
-        let l = s.lang
-        let selected = s.settings.selectedModels(for: provider)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(provider.title(in: l) + " · " + tr("选择模型", en: "Select Models", fr: "Choisir des modèles", es: "Elegir modelos", in: l))
-                        .font(.headline)
-                    Text(
-                        tr(
-                            "可勾选一个或多个模型，将自动加入启用列表（已选 \(selected.count) 个）",
-                            en: "Check one or more models to add them to your enabled list (\(selected.count) selected)",
-                            fr: "Coche un ou plusieurs modèles à activer (\(selected.count) sélectionné(s))",
-                            es: "Marca uno o varios modelos para activarlos (\(selected.count) seleccionado(s))",
-                            in: l)
-                    ).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(tr("刷新", en: "Refresh", fr: "Actualiser", es: "Actualizar", in: l)) {
-                    Task { await load() }
-                }.disabled(loading)
-            }
-            TextField(tr("搜索模型 ID…", en: "Filter model IDs...", fr: "Filtrer les modèles…", es: "Filtrar modelos…", in: l), text: $query)
-                .textFieldStyle(.roundedBorder)
-            if !error.isEmpty {
-                Text(error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
-            }
-            if loading && models.isEmpty {
-                VStack(spacing: 8) {
-                    ProgressView()
-                    Text(tr("正在获取可用模型…", en: "Fetching available models...", fr: "Récupération des modèles…", es: "Obteniendo modelos…", in: l))
-                        .font(.callout).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if filtered.isEmpty {
-                Text(
-                    models.isEmpty
-                        ? tr("暂无可用模型，请检查密钥与地址后点「刷新」。", en: "No models loaded. Check your API key and URL, then click Refresh.", fr: "Aucun modèle chargé. Vérifie la clé API et clique sur Actualiser.", es: "No hay modelos cargados. Revisa la clave y pulsa Actualizar.", in: l)
-                        : tr("没有匹配的模型", en: "No matching models", fr: "Aucun modèle correspondant", es: "Sin modelos coincidentes", in: l)
-                ).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        ForEach(filtered, id: \.self) { id in
-                            let checked = selected.contains(id)
-                            Button {
-                                s.settings.toggleModel(id, for: provider)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: checked ? "checkmark.square.fill" : "square")
-                                        .foregroundStyle(checked ? Color.jade : .secondary)
-                                    Text(id).font(.system(.body, design: .monospaced)).lineLimit(1)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 7)
-                                .background(
-                                    checked ? Color.jade.opacity(0.10) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 8)
-                                )
-                                .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            HStack {
-                Spacer()
-                Button(tr("完成", en: "Done", fr: "Terminer", es: "Listo", in: l)) {
-                    dismiss()
-                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(18)
-        .frame(width: 460, height: 460)
-        .task {
-            if models.isEmpty { await load() }
-        }
-    }
-}
 struct PromptSettings: View {
     @ObservedObject var s: Session
     var body: some View {
         let l = s.lang
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(Prompt.policy(in: l)).font(.callout).textSelection(.enabled).padding(14).background(
-                    Color.jade.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label(
+                            tr("回答语言变量 · {targetlanguage}", en: "Reply Language Variable · {targetlanguage}", fr: "Variable de langue · {targetlanguage}", es: "Variable de idioma · {targetlanguage}", in: l),
+                            systemImage: "globe.badge.chevron.backward"
+                        )
+                        .font(.headline)
+                        Spacer()
+                        BadgePill(
+                            text: s.settings.effectiveReplyLanguage,
+                            tint: Color.jade, filled: true)
+                    }
+                    ReplyLanguagePicker(replyLanguage: $s.settings.replyLanguage, uiLanguage: l, compact: true)
+                    Text(tr(
+                        "在下方任意提示词中使用 {targetlanguage} 即可自动替换为当前回答语言；若手动改写提示词并去掉 {targetlanguage}（例如指定特定语言或双语格式），将优先以你的自定义提示词为准。",
+                        en: "Use {targetlanguage} in any prompt below to inject your reply language dynamically. If you customize a prompt without {targetlanguage} (e.g. requesting a specific language or bilingual output), your custom prompt overrides this variable.",
+                        fr: "Utilise {targetlanguage} dans n'importe quel prompt ci-dessous pour injecter la langue de réponse. Si tu personnalises un prompt sans {targetlanguage}, ta consigne remplace la variable.",
+                        es: "Usa {targetlanguage} en cualquier prompt para inyectar dinámicamente el idioma de respuesta. Si personalizas un prompt sin {targetlanguage}, tu instrucción anula esta variable.",
+                        in: l))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(14)
+                .background(Color.jade.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.jade.opacity(0.22)))
+
+                DisclosureGroup {
+                    Text(Prompt.policy(in: l, targetLanguage: s.settings.effectiveReplyLanguage))
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .padding(.top, 6)
+                } label: {
+                    Text(tr("查看基础系统策略（默认使用 \(s.settings.effectiveReplyLanguage)，可被单条提示词覆盖）", en: "View Base System Policy (defaults to \(s.settings.effectiveReplyLanguage), overridable per prompt)", fr: "Voir la politique système de base (par défaut : \(s.settings.effectiveReplyLanguage))", es: "Ver política base del sistema (por defecto: \(s.settings.effectiveReplyLanguage))", in: l))
+                        .font(.callout.weight(.medium))
+                }
+                .padding(12)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+
                 ForEach(Action.allCases, id: \.self) { action in
+                    let customized = s.settings.hasCustomPrompt(action)
                     VStack(alignment: .leading, spacing: 9) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(action.title(in: l)).font(.headline)
+                            if customized {
+                                BadgePill(text: tr("已自定义", en: "Custom", fr: "Perso", es: "Personalizado", in: l), tint: Color.jade, filled: true)
+                            }
                             Spacer()
+                            Button {
+                                let current = s.settings.promptTemplate(action)
+                                s.settings.prompts[action.rawValue] = current + " " + ReplyLanguages.token
+                            } label: {
+                                Text("+ \(ReplyLanguages.token)")
+                                    .font(.system(.caption, design: .monospaced))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
                             Button(tr("恢复默认", en: "Restore Default", fr: "Réinitialiser", es: "Restablecer", in: l)) {
                                 s.settings.prompts[action.rawValue] = nil
                             }.buttonStyle(.link)
@@ -711,7 +745,7 @@ struct PromptSettings: View {
                             text: Binding(
                                 get: {
                                     if let stored = s.settings.prompts[action.rawValue] {
-                                        if stored.isEmpty || !Action.defaultInstructions[action, default: []].contains(stored.clean) {
+                                        if stored.isEmpty || !Action.isBuiltInDefault(stored, for: action) {
                                             return stored
                                         }
                                     }
@@ -719,7 +753,7 @@ struct PromptSettings: View {
                                 },
                                 set: { value in
                                     s.settings.prompts[action.rawValue] =
-                                        Action.defaultInstructions[action, default: []].contains(value.clean)
+                                        Action.isBuiltInDefault(value, for: action)
                                         ? nil : value
                                 }), axis: .vertical
                         )
@@ -762,10 +796,6 @@ struct AppearanceSettings: View {
                     in: l),
                 value: $s.settings.minimumPanelWidth, in: 620...1000, step: 20)
         }
-        IconSettings(s: s)
-        Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-            Text("Meeting Me   ·   Zonghang FU   ·   Made with love in paris").font(.caption)
-        }
         Section(tr("截图发送范围", en: "Screenshot Capture", fr: "Capture d'écran", es: "Captura de pantalla", in: l)) {
             Picker(tr("显示器", en: "Display", fr: "Écran", es: "Pantalla", in: l), selection: $s.settings.display) {
                 Text(tr("跟随会议小窗所在显示器", en: "Follow Display with Floating Panel", fr: "Suivre l'écran de la fenêtre flottante", es: "Seguir la pantalla del panel flotante", in: l)).tag(ScreenShot.follow)
@@ -777,6 +807,7 @@ struct AppearanceSettings: View {
                 Text(tr("压缩 · 长边最多 1920 像素", en: "Compressed · Max 1920 px", fr: "Compressée · 1920 px max", es: "Comprimida · Máx. 1920 px", in: l)).tag(false)
             }
         }
+        IconSettings(s: s)
     }
 }
 extension NSScreen {
@@ -902,6 +933,7 @@ struct Accounts: View {
     func importAccount(_ slot: Int) {
         let l = s.lang
         let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]
+        if s.settings.stealth { panel.sharingType = .none }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url), json = try object(data)
@@ -916,76 +948,6 @@ struct Accounts: View {
         } catch { message = error.localizedDescription }
     }
 }
-struct Secrets: View {
-    @ObservedObject var s: Session
-    var body: some View {
-        let l = s.lang
-        Form {
-            Section(tr("回答模型 · 验证后保存到钥匙串", en: "Answer Models · Verified & Saved to Keychain", fr: "Modèles de réponse · Vérifiés et enregistrés dans le Trousseau", es: "Modelos de respuesta · Verificados y guardados en el Llavero", in: l)) {
-                Text(tr("Groq 与转录共用密钥。本机 Ollama 可留空。", en: "Groq shares its key with transcription. Local Ollama can be left blank.", fr: "Groq partage sa clé avec la transcription. Ollama local peut rester vide.", es: "Groq comparte clave con la transcripción. Ollama local puede quedar vacío.", in: l)).font(.callout)
-                    .foregroundStyle(.secondary)
-                ForEach(Provider.allCases, id: \.self) { p in
-                    SecretField(key: p.rawValue, displayName: p.title(in: l), settings: s.settings, lang: l)
-                }
-            }
-            Section(tr("语音与翻译服务", en: "Speech & Translation Services", fr: "Services vocaux et de traduction", es: "Servicios de voz y traducción", in: l)) {
-                ForEach(["Google Cloud", "Soniox", "DeepL"], id: \.self) {
-                    SecretField(key: $0, displayName: $0, settings: s.settings, lang: l)
-                }
-            }
-            Section(tr("Google Cloud 服务账号 · 优先于 Cloud API 密钥", en: "Google Cloud Service Accounts · Preferred over Cloud API Key", fr: "Comptes de service Google Cloud · Prioritaires sur la clé API", es: "Cuentas de servicio de Google Cloud · Prioritarias sobre la clave API", in: l)) { Accounts(s: s) }
-        }.formStyle(.grouped)
-    }
-}
-struct SecretField: View {
-    let key: String, displayName: String, settings: Settings, lang: AppLanguage
-    @State private var value = ""
-    @State private var saved = false
-    @State private var checking = false
-    @State private var failure = ""
-    var body: some View {
-        let placeholder = saved
-            ? tr("已保存在钥匙串", en: "Saved in Keychain", fr: "Dans le Trousseau", es: "Guardada en el Llavero", in: lang)
-            : tr("未配置", en: "Not configured", fr: "Non configuré", es: "Sin configurar", in: lang)
-        VStack(alignment: .leading) {
-            HStack {
-                Text(displayName).frame(width: 128, alignment: .leading)
-                SecureField(placeholder, text: $value).textFieldStyle(.roundedBorder).onSubmit { save(value) }
-                Button(
-                    checking
-                        ? tr("验证中…", en: "Checking...", fr: "Vérification…", es: "Verificando…", in: lang)
-                        : Provider(rawValue: key) == nil
-                            ? tr("保存", en: "Save", fr: "Enregistrer", es: "Guardar", in: lang)
-                            : tr("验证并保存", en: "Verify & Save", fr: "Vérifier", es: "Verificar", in: lang)
-                ) { save(value) }
-                .disabled(value.clean.isEmpty)
-                Button(tr("清除", en: "Clear", fr: "Effacer", es: "Borrar", in: lang)) { save("") }
-            }.disabled(checking)
-            if !failure.isEmpty { Text(failure).foregroundStyle(.red).textSelection(.enabled).font(.callout) }
-        }.onAppear { saved = !Vault.read(key).isEmpty }
-    }
-    func save(_ text: String) {
-        guard !checking else { return }
-        checking = true; failure = ""
-        let l = lang
-        Task {
-            defer { checking = false }
-            do {
-                if let p = Provider(rawValue: key), !text.clean.isEmpty {
-                    let models = try await Models.list(p, settings, candidate: text.clean)
-                    guard !models.isEmpty else {
-                        throw Failure(tr("没有可访问的模型，请确认地址和权限。", en: "No accessible models found. Check the URL and permissions.", fr: "Aucun modèle accessible. Vérifie l'URL et les droits.", es: "No hay modelos accesibles. Revisa la URL y los permisos.", in: l))
-                    }
-                }
-                try Vault.put(key, text); value = ""; saved = !text.isEmpty
-            } catch {
-                failure = tr("未更改原密钥 · ", en: "Key unchanged · ", fr: "Clé inchangée · ", es: "Clave sin cambios · ", in: l)
-                    + error.localizedDescription.replacingOccurrences(of: text, with: "***")
-            }
-        }
-    }
-}
-
 struct PanelControls: View {
     @ObservedObject var s: Session
     var body: some View {

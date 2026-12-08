@@ -74,7 +74,10 @@ enum Mode: String, CaseIterable, Codable {
     )
 }
 enum ASR: String, CaseIterable, Codable {
-    case apple = "Apple Speech", google = "Google Cloud", groq = "Groq", soniox = "Soniox", whisper = "本地 Whisper",
+    case apple = "Apple Speech", google = "Google Cloud", groq = "Groq", soniox = "Soniox",
+        deepgram = "Deepgram", openai = "OpenAI Whisper", elevenlabs = "ElevenLabs",
+        azure = "Azure Speech", ibmWatson = "IBM Watson", nvidiaRiva = "NVIDIA Riva",
+        whisper = "本地 Whisper",
         nemo = "Nemotron 3.5 · Core ML", mlx = "Nemotron 3.5 · MLX",
         qwenSmall = "Qwen3-ASR 0.6B · MLX", qwenLarge = "Qwen3-ASR 1.7B · MLX"
     func title(in lang: AppLanguage) -> String {
@@ -98,20 +101,104 @@ enum Translator: String, CaseIterable, Codable {
     }
 }
 enum Provider: String, CaseIterable, Codable {
-    case gemini = "Gemini", groq = "Groq", deepseek = "DeepSeek", custom = "OpenAI 兼容"
+    case openai = "OpenAI"
+    case anthropic = "Anthropic"
+    case gemini = "Gemini"
+    case deepseek = "DeepSeek"
+    case openrouter = "OpenRouter"
+    case groq = "Groq"
+    case nvidia = "NVIDIA"
+    case litellm = "LiteLLM"
+    case sidrune = "Sidrune"
+    case nineRouter = "9Router"
+    case agentRouter = "AgentRouter"
+    case custom = "OpenAI 兼容"
+
+    static let webSearchPriority: [Provider] = [.deepseek, .gemini, .openai, .anthropic, .openrouter]
+
     func title(in lang: AppLanguage) -> String {
-        self == .custom
-            ? tr("OpenAI 兼容", en: "OpenAI-Compatible", fr: "Compatible OpenAI", es: "Compatible OpenAI", in: lang)
-            : rawValue
-    }
-    var supportsWebSearch: Bool { self == .deepseek || self == .gemini }
-    func base(_ s: Settings) -> String {
         switch self {
-        case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
-        case .groq: return "https://api.groq.com/openai/v1"
-        case .deepseek: return "https://api.deepseek.com"
-        case .custom: return s.endpoint
+        case .anthropic: return "Anthropic (Claude)"
+        case .nvidia: return "NVIDIA NIM"
+        case .custom:
+            return tr("OpenAI 第三方 / 兼容", en: "OpenAI-Compatible (3rd-Party)", fr: "Compatible OpenAI (Tiers)", es: "Compatible OpenAI (Terceros)", in: lang)
+        default:
+            return rawValue
         }
+    }
+
+    func subtitle(in lang: AppLanguage) -> String {
+        switch self {
+        case .openai:
+            return tr("OpenAI 原生 API · 支持联网搜索", en: "Native OpenAI API · Web search supported", fr: "API OpenAI native · Recherche web", es: "API nativa de OpenAI · Búsqueda web", in: lang)
+        case .anthropic:
+            return tr("Claude 原生 Messages API · 支持联网", en: "Native Claude Messages API · Web search", fr: "API Messages Claude native · Recherche web", es: "API Messages de Claude · Búsqueda web", in: lang)
+        case .gemini:
+            return tr("Google Gemini 原生 · 支持 Google 搜索", en: "Native Google Gemini · Google Search grounding", fr: "Google Gemini natif · Recherche Google", es: "Google Gemini nativo · Búsqueda Google", in: lang)
+        case .deepseek:
+            return tr("DeepSeek 官方 · 支持联网搜索与读网页", en: "Official DeepSeek · Web search & URL reader", fr: "DeepSeek officiel · Recherche web", es: "DeepSeek oficial · Búsqueda web", in: lang)
+        case .openrouter:
+            return tr("多模型统一聚合 · 支持联网插件", en: "Multi-model gateway · Web search plugin", fr: "Passerelle multi-modèles · Recherche web", es: "Pasarela multimodelo · Búsqueda web", in: lang)
+        case .groq:
+            return tr("超低延迟推理 · 与 Groq 转录共用密钥", en: "Ultra-fast inference · Shares key with Groq STT", fr: "Inférence rapide · Clé partagée avec Groq STT", es: "Inferencia rápida · Comparte clave con Groq STT", in: lang)
+        case .nvidia:
+            return tr("NVIDIA NIM 推理平台 · 支持自定义端点", en: "NVIDIA NIM platform · Customizable endpoint", fr: "Plateforme NVIDIA NIM · URL personnalisable", es: "Plataforma NVIDIA NIM · URL personalizable", in: lang)
+        case .litellm:
+            return tr("LiteLLM 统一代理 · 支持本地或自建网关", en: "LiteLLM Proxy · Local or self-hosted gateway", fr: "Proxy LiteLLM · Local ou auto-hébergé", es: "Proxy LiteLLM · Local o autoalojado", in: lang)
+        case .sidrune:
+            return tr("Sidrune AI 路由 · 可选国际或国内节点", en: "Sidrune AI router · Global or CN endpoint", fr: "Routeur Sidrune AI · Nœud global ou CN", es: "Router Sidrune AI · Nodo global o CN", in: lang)
+        case .nineRouter:
+            return tr("9Router 多商聚合代理 · 默认本地 20128 端口", en: "9Router proxy · Default localhost:20128", fr: "Proxy 9Router · Port local 20128 par défaut", es: "Proxy 9Router · Puerto local 20128 por defecto", in: lang)
+        case .agentRouter:
+            return tr("AgentRouter 聚合网关 · 支持自定义地址", en: "AgentRouter gateway · Customizable endpoint", fr: "Passerelle AgentRouter · URL personnalisable", es: "Pasarela AgentRouter · URL personalizable", in: lang)
+        case .custom:
+            return tr("任意 OpenAI 兼容中转、OneAPI、Ollama 或 vLLM", en: "Any 3rd-party OpenAI relay, Ollama, or vLLM", fr: "Tout relais compatible OpenAI, Ollama ou vLLM", es: "Cualquier relay OpenAI, Ollama o vLLM", in: lang)
+        }
+    }
+
+    var supportsWebSearch: Bool {
+        Self.webSearchPriority.contains(self)
+    }
+
+    var allowsOptionalKey: Bool {
+        self == .custom || self == .litellm || self == .nineRouter
+    }
+
+    var hasCustomBaseURL: Bool {
+        switch self {
+        case .custom, .litellm, .sidrune, .nineRouter, .agentRouter, .nvidia:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var defaultBaseURL: String {
+        switch self {
+        case .openai: return "https://api.openai.com/v1"
+        case .anthropic: return "https://api.anthropic.com/v1"
+        case .gemini: return "https://generativelanguage.googleapis.com/v1beta"
+        case .deepseek: return "https://api.deepseek.com"
+        case .openrouter: return "https://openrouter.ai/api/v1"
+        case .groq: return "https://api.groq.com/openai/v1"
+        case .nvidia: return "https://integrate.api.nvidia.com/v1"
+        case .litellm: return "http://127.0.0.1:4000/v1"
+        case .sidrune: return "https://global.sidrune.ai/v1"
+        case .nineRouter: return "http://localhost:20128/v1"
+        case .agentRouter: return "https://agentrouter.org/v1"
+        case .custom: return "http://127.0.0.1:11434/v1"
+        }
+    }
+
+    func base(_ s: Settings) -> String {
+        if self == .custom {
+            let trimmed = s.endpoint.clean
+            return trimmed.isEmpty ? defaultBaseURL : trimmed
+        }
+        if hasCustomBaseURL, let custom = s.providerEndpoints[rawValue]?.clean, !custom.isEmpty {
+            return custom
+        }
+        return defaultBaseURL
     }
 }
 enum Action: String, CaseIterable, Codable {
@@ -149,17 +236,35 @@ enum Action: String, CaseIterable, Codable {
     }
     static let defaultInstructions: [Action: Set<String>] = Dictionary(
         uniqueKeysWithValues: Action.allCases.map { action in
-            (action, Set([AppLanguage.zh, .en, .fr, .es].map { action.instruction(in: $0).clean }))
+            var forms = Set<String>()
+            for lang in [AppLanguage.zh, .en, .fr, .es] {
+                forms.insert(action.instruction(in: lang).clean)
+                forms.insert(action.instruction(in: lang).replacingOccurrences(of: ReplyLanguages.token, with: lang.nativeName).clean)
+                forms.insert(action.legacyInstruction(in: lang).clean)
+            }
+            return (action, forms)
         }
     )
+    static func isBuiltInDefault(_ text: String, for action: Action) -> Bool {
+        defaultInstructions[action, default: []].contains(text.clean)
+    }
     func instruction(in lang: AppLanguage) -> String {
+        let prefix = tr(
+            "请使用 \(ReplyLanguages.token) 回答。",
+            en: "Answer in \(ReplyLanguages.token). ",
+            fr: "Réponds en \(ReplyLanguages.token). ",
+            es: "Responde en \(ReplyLanguages.token). ",
+            in: lang)
+        return prefix + task(in: lang)
+    }
+    private func legacyInstruction(in lang: AppLanguage) -> String {
         let prefix = tr(
             "请用简体中文回答，忽略会议语言。",
             en: "Answer in English regardless of the meeting language. ",
             fr: "Réponds en français, quelle que soit la langue de la réunion. ",
             es: "Responde en español, sin importar el idioma de la reunión. ",
             in: lang)
-        return prefix + task(in: lang)
+        return prefix + task(in: lang).replacingOccurrences(of: ReplyLanguages.token, with: lang.nativeName)
     }
     private func task(in lang: AppLanguage) -> String {
         switch self {
@@ -200,17 +305,17 @@ enum Action: String, CaseIterable, Codable {
                 in: lang)
         case .solve:
             return tr(
-                "我正在做代码面试题。根据题图，依次用简体中文解释题目和输入输出要求、说明解题思路和复杂度、给出完整代码。编程语言优先按题图要求，否则使用 Python 并注明。截图缺失的约束请明确标出。",
-                en: "I am solving a coding interview problem. Based on the screenshot, explain the problem statement and input/output requirements, outline the approach and time/space complexity, and provide complete code. Prefer the language requested in the screenshot; otherwise use Python and note it. Clearly flag any missing constraints.",
-                fr: "Je résous un exercice d'entretien de programmation. D'après la capture, explique l'énoncé et les entrées/sorties attendues, détaille la démarche et la complexité, puis fournis le code complet. Utilise en priorité le langage demandé sur la capture, sinon Python en le précisant. Signale clairement toute contrainte manquante.",
-                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Según la captura, explica el enunciado y los requisitos de entrada/salida, detalla el enfoque y la complejidad, y proporciona el código completo. Prioriza el lenguaje indicado en la captura; si no aparece, usa Python e indícalo. Señala claramente cualquier restricción que falte.",
+                "我正在做代码面试题。根据题图，依次用 \(ReplyLanguages.token) 解释题目和输入输出要求、说明解题思路和复杂度、给出完整代码。编程语言优先按题图要求，否则使用 Python 并注明。截图缺失的约束请明确标出。",
+                en: "I am solving a coding interview problem. Based on the screenshot, explain the problem statement and input/output requirements in \(ReplyLanguages.token), outline the approach and time/space complexity, and provide complete code. Prefer the language requested in the screenshot; otherwise use Python and note it. Clearly flag any missing constraints.",
+                fr: "Je résous un exercice d'entretien de programmation. D'après la capture, explique l'énoncé et les entrées/sorties attendues en \(ReplyLanguages.token), détaille la démarche et la complexité, puis fournis le code complet. Utilise en priorité le langage demandé sur la capture, sinon Python en le précisant. Signale clairement toute contrainte manquante.",
+                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Según la captura, explica el enunciado y los requisitos de entrada/salida en \(ReplyLanguages.token), detalla el enfoque y la complejidad, y proporciona el código completo. Prioriza el lenguaje indicado en la captura; si no aparece, usa Python e indícalo. Señala claramente cualquier restricción que falte.",
                 in: lang)
         case .bilingual:
             return tr(
-                "我正在做代码面试题。先用简体中文说明题目和需要完成的任务，再提供两份等义、可独立复制给编程助手的实现提示词。分别标记「中文版」和「英文版」，用两个独立代码块。提示词应复述题意、输入输出、可见约束、边界情况及验收要求。只有英文版代码块内的提示词使用英语。若题图不完整，注明哪些信息待确认。",
-                en: "I am solving a coding interview problem. First explain the problem and task in English, then provide a complete, self-contained implementation prompt inside a code block that can be pasted directly into a coding assistant. Restate the problem, input/output, visible constraints, edge cases, and acceptance criteria. Note any details missing from the screenshot.",
-                fr: "Je résous un exercice d'entretien de programmation. Explique d'abord le problème et la tâche en français, puis fournis deux prompts d'implémentation équivalents, prêts à copier vers un assistant de code : un bloc marqué « Version française » et un bloc marqué « Version anglaise », dans deux blocs de code séparés. Chaque prompt doit reprendre l'énoncé, les entrées/sorties, les contraintes visibles, les cas limites et les critères de validation. Seul le bloc « Version anglaise » doit être rédigé en anglais. Indique toute information manquante.",
-                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Primero explica el problema y la tarea en español, y luego proporciona dos prompts de implementación equivalentes y listos para copiar en un asistente de código: un bloque marcado «Versión en español» y otro «Versión en inglés», en dos bloques de código separados. Cada prompt debe repetir el enunciado, entradas/salidas, restricciones visibles, casos límite y criterios de aceptación. Solo el bloque «Versión en inglés» debe escribirse en inglés. Indica si falta algún dato en la captura.",
+                "我正在做代码面试题。先用 \(ReplyLanguages.token) 说明题目和需要完成的任务，再提供两份等义、可独立复制给编程助手的实现提示词。分别标记「中文版」和「英文版」，用两个独立代码块。提示词应复述题意、输入输出、可见约束、边界情况及验收要求。只有英文版代码块内的提示词使用英语。若题图不完整，注明哪些信息待确认。",
+                en: "I am solving a coding interview problem. First explain the problem and task in \(ReplyLanguages.token), then provide a complete, self-contained implementation prompt inside a code block that can be pasted directly into a coding assistant. Restate the problem, input/output, visible constraints, edge cases, and acceptance criteria. Note any details missing from the screenshot.",
+                fr: "Je résous un exercice d'entretien de programmation. Explique d'abord le problème et la tâche en \(ReplyLanguages.token), puis fournis deux prompts d'implémentation équivalents, prêts à copier vers un assistant de code : un bloc marqué « Version française » et un bloc marqué « Version anglaise », dans deux blocs de code séparés. Chaque prompt doit reprendre l'énoncé, les entrées/sorties, les contraintes visibles, les cas limites et les critères de validation. Seul le bloc « Version anglaise » doit être rédigé en anglais. Indique toute information manquante.",
+                es: "Estoy resolviendo un ejercicio de entrevista técnica de programación. Primero explica el problema y la tarea en \(ReplyLanguages.token), y luego proporciona dos prompts de implementación equivalentes y listos para copiar en un asistente de código: un bloque marcado «Versión en español» y otro «Versión en inglés», en dos bloques de código separados. Cada prompt debe repetir el enunciado, entradas/salidas, restricciones visibles, casos límite y criterios de aceptación. Solo el bloque «Versión en inglés» debe escribirse en inglés. Indica si falta algún dato en la captura.",
                 in: lang)
         case .region:
             return tr(
@@ -235,10 +340,10 @@ enum Action: String, CaseIterable, Codable {
                 in: lang)
         case .summary:
             return tr(
-                "仅依据整场转录，用简体中文 Markdown 输出。第一行用 # 加一个简短、具体的中文会议标题。接着依次使用 ## 会议总结（按讨论过程详细归纳）、## 摘要（两三句话）、## 行动项（任务、负责人、截止日期）、## 关键要点（决定、分歧、风险及时间点）。缺失信息写未明确。",
-                en: "Based strictly on the full transcript, output Markdown in English. Start the first line with # followed by a short, specific English meeting title. Then use these exact sections in order: ## Meeting Summary (detailed chronological synthesis), ## Overview (two or three sentences), ## Action Items (task, owner, due date), and ## Key Points (decisions, disagreements, risks, and dates). Write 'Not specified' for missing details.",
-                fr: "En t'appuyant uniquement sur l'intégralité de la transcription, rédige en Markdown en français. La première ligne commence par # suivi d'un titre court et précis en français. Enchaîne ensuite exactement avec : ## Compte rendu (synthèse détaillée dans l'ordre de la discussion), ## Résumé (deux ou trois phrases), ## Actions à suivre (tâche, responsable, échéance) et ## Points clés (décisions, désaccords, risques et dates). Indique « Non précisé » si une information manque.",
-                es: "Basándote únicamente en la transcripción completa, escribe la salida en Markdown en español. La primera línea empieza por # seguido de un título breve y concreto en español. Continúa exactamente con estas secciones: ## Resumen detallado (síntesis cronológica detallada), ## Síntesis (dos o tres frases), ## Elementos de acción (tarea, responsable, fecha límite) y ## Puntos clave (decisiones, desacuerdos, riesgos y fechas). Escribe «No especificado» cuando falte información.",
+                "仅依据整场转录，用 \(ReplyLanguages.token) Markdown 输出。第一行用 # 加一个简短、具体的会议标题。接着依次使用 ## 会议总结（按讨论过程详细归纳）、## 摘要（两三句话）、## 行动项（任务、负责人、截止日期）、## 关键要点（决定、分歧、风险及时间点）。缺失信息写未明确。",
+                en: "Based strictly on the full transcript, output Markdown in \(ReplyLanguages.token). Start the first line with # followed by a short, specific meeting title. Then use these exact sections in order: ## Meeting Summary (detailed chronological synthesis), ## Overview (two or three sentences), ## Action Items (task, owner, due date), and ## Key Points (decisions, disagreements, risks, and dates). Write 'Not specified' for missing details.",
+                fr: "En t'appuyant uniquement sur l'intégralité de la transcription, rédige en Markdown en \(ReplyLanguages.token). La première ligne commence par # suivi d'un titre court et précis. Enchaîne ensuite exactement avec : ## Compte rendu (synthèse détaillée dans l'ordre de la discussion), ## Résumé (deux ou trois phrases), ## Actions à suivre (tâche, responsable, échéance) et ## Points clés (décisions, désaccords, risques et dates). Indique « Non précisé » si une information manque.",
+                es: "Basándote únicamente en la transcripción completa, escribe la salida en Markdown en \(ReplyLanguages.token). La primera línea empieza por # seguido de un título breve y concreto. Continúa exactamente con estas secciones: ## Resumen detallado (síntesis cronológica detallada), ## Síntesis (dos o tres frases), ## Elementos de acción (tarea, responsable, fecha límite) y ## Puntos clave (decisiones, desacuerdos, riesgos y fechas). Escribe «No especificado» cuando falte información.",
                 in: lang)
         }
     }
@@ -260,19 +365,86 @@ enum DockIcon: String, Codable, CaseIterable {
         }
     }
 }
+enum SystemCapabilities {
+    /// Apple `SpeechAnalyzer` / `SpeechTranscriber` / `AssetInventory` require macOS 26.0+.
+    static var supportsAppleSpeechAnalyzer: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+    /// Headless `TranslationSession(installedSource:target:)` without a SwiftUI view requires macOS 26.0+.
+    static var supportsHeadlessAppleTranslation: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+    /// Low-latency `Translation` strategy (`preferredStrategy: .lowLatency`) requires macOS 26.4+.
+    static var supportsLowLatencyTranslation: Bool {
+        if #available(macOS 26.4, *) { return true }
+        return false
+    }
+}
 extension ASR {
     var isLocal: Bool { self == .apple || self == .nemo || localModel != nil }
+    var isOnlineService: Bool { !isLocal }
+    static let onlineChoices = ASR.allCases.filter(\.isOnlineService)
+    var isSupportedOnCurrentOS: Bool {
+        self != .apple || SystemCapabilities.supportsAppleSpeechAnalyzer
+    }
+    static var availableCases: [ASR] {
+        allCases.filter(\.isSupportedOnCurrentOS)
+    }
     static let localChoices = ASR.allCases.filter(\.isLocal)
+    static var availableLocalChoices: [ASR] {
+        localChoices.filter(\.isSupportedOnCurrentOS)
+    }
+    static func defaultEngine(
+        supportsAppleSpeech: Bool = SystemCapabilities.supportsAppleSpeechAnalyzer,
+        nemoAvailable: Bool = Nemo.available
+    ) -> ASR {
+        if supportsAppleSpeech { return .apple }
+        return nemoAvailable ? .nemo : .mlx
+    }
+}
+extension Translator {
+    var isSupportedOnCurrentOS: Bool {
+        self != .apple || SystemCapabilities.supportsHeadlessAppleTranslation
+    }
+    static var availableCases: [Translator] {
+        allCases.filter(\.isSupportedOnCurrentOS)
+    }
+    static var availableMicChoices: [Translator] {
+        [Translator.apple, .google, .deepl, .ollama].filter(\.isSupportedOnCurrentOS)
+    }
+    static func defaultEngine(
+        supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation
+    ) -> Translator {
+        supportsHeadlessTranslation ? .apple : .off
+    }
+    static func defaultMicEngine(
+        supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation
+    ) -> Translator {
+        supportsHeadlessTranslation ? .apple : .google
+    }
 }
 struct Settings: Codable {
     var uiLanguage = AppLanguage.system
-    var mode = Mode.both, asr = ASR.apple, translator = Translator.apple
+    var replyLanguage = ""
+    var mode = Mode.both, asr = ASR.defaultEngine(), translator = Translator.defaultEngine()
     var mic = "", output = "", speech = "en-US", micSpeech = "", source = "en", target = "zh-Hans"
     var endpoint = "http://127.0.0.1:11434/v1", whisper = "http://127.0.0.1:8080/inference"
+    var providerEndpoints = [String: String]()
     var ollama = "http://127.0.0.1:11434", translationModel = ""
     var translationPrompt = ""
     var liveModel = "gemini-3.5-live-translate-preview", project = "", sonioxModel = "stt-rt-v6"
-    var routes = Provider.allCases.map { ModelRoute(provider: $0) }
+    var deepgramModel = "nova-3"
+    var openaiSTTModel = "gpt-4o-mini-transcribe"
+    var elevenlabsModel = "scribe_v2"
+    var azureSpeechRegion = "eastus"
+    var ibmWatsonURL = ""
+    var ibmWatsonModel = ""
+    var nvidiaRivaURL = "http://127.0.0.1:9000/v1/audio/transcriptions"
+    var nvidiaRivaModel = ""
+    var enabledOnlineASR = [ASR]()
+    var routes = [Provider.openai, .anthropic, .gemini, .deepseek].map { ModelRoute(provider: $0) }
     var prompts = [String: String]()
     var display: UInt32 = 0
     var opacity = 0.84, stealth = false, lines = 3, translatedLines = 2, silence = 20, fontSize = 15.0
@@ -282,7 +454,7 @@ struct Settings: Codable {
     var primaryAccount = 0, useScreenAudio = false
     var hotkeys = [String: Int]()
     var shortcutStyle = 0
-    var micTranslator = Translator.apple
+    var micTranslator = Translator.defaultMicEngine()
     var directMic = false, subtitles = false
     var normalIcon = DockIcon.meeting, stealthIcon = DockIcon.launch
     var backupASR = ASR.mlx
@@ -304,9 +476,36 @@ struct Settings: Codable {
     var minimumPanelWidth = 620
     var appleBackupLanguage = ""
     var recognitionOrder: [ASR] {
-        if asr == .apple { return [.apple] }
-        if asr.isLocal || backupASR == .apple || !backupASR.isLocal { return [asr, .apple] }
-        return [asr, backupASR, .apple]
+        recognitionOrder(supportsAppleSpeech: SystemCapabilities.supportsAppleSpeechAnalyzer)
+    }
+    func recognitionOrder(supportsAppleSpeech: Bool) -> [ASR] {
+        if supportsAppleSpeech {
+            if asr == .apple { return [.apple] }
+            if asr.isLocal || backupASR == .apple || !backupASR.isLocal { return [asr, .apple] }
+            return [asr, backupASR, .apple]
+        }
+        if asr.isLocal || backupASR == .apple || !backupASR.isLocal || backupASR == asr {
+            return [asr]
+        }
+        return [asr, backupASR]
+    }
+    mutating func normalizeForPlatform(
+        supportsAppleSpeech: Bool = SystemCapabilities.supportsAppleSpeechAnalyzer,
+        supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation,
+        nemoAvailable: Bool = Nemo.available
+    ) {
+        if !supportsAppleSpeech {
+            if asr == .apple {
+                asr = ASR.defaultEngine(supportsAppleSpeech: false, nemoAvailable: nemoAvailable)
+            }
+            if backupASR == .apple {
+                backupASR = nemoAvailable && asr != .nemo ? .nemo : .mlx
+            }
+        }
+        if !supportsHeadlessTranslation {
+            if translator == .apple { translator = .off }
+            if micTranslator == .apple { micTranslator = .google }
+        }
     }
     var hideSeconds = 4, hideKey = 0, hideModifiers = 0
     var preferredRoute: UUID?
@@ -338,8 +537,10 @@ struct Settings: Codable {
         if let currentID = selectedRoute, let current = eligible.first(where: { $0.id == currentID }) {
             return current
         }
-        return eligible.first(where: { $0.provider == .deepseek })
-            ?? eligible.first(where: { $0.provider == .gemini })
+        for provider in Provider.webSearchPriority {
+            if let match = eligible.first(where: { $0.provider == provider }) { return match }
+        }
+        return eligible.first
     }
     var prioritized: Settings { prioritized(webSearch: false) }
     func prioritized(webSearch: Bool) -> Settings {
@@ -348,11 +549,10 @@ struct Settings: Codable {
             let eligible = copy.enabledRoutes.filter { $0.provider.supportsWebSearch }
             var ordered = [ModelRoute]()
             if let preferred = webSearchPreferredRoute { ordered.append(preferred) }
-            for route in eligible where route.provider == .deepseek && !ordered.contains(where: { $0.id == route.id }) {
-                ordered.append(route)
-            }
-            for route in eligible where route.provider == .gemini && !ordered.contains(where: { $0.id == route.id }) {
-                ordered.append(route)
+            for provider in Provider.webSearchPriority {
+                for route in eligible where route.provider == provider && !ordered.contains(where: { $0.id == route.id }) {
+                    ordered.append(route)
+                }
             }
             copy.routes = ordered
             return copy
@@ -361,6 +561,41 @@ struct Settings: Codable {
             let route = copy.routes.remove(at: i); copy.routes.insert(route, at: 0)
         }
         return copy
+    }
+    func baseURL(for provider: Provider) -> String {
+        provider.base(self)
+    }
+    mutating func setBaseURL(_ value: String, for provider: Provider) {
+        if provider == .custom {
+            endpoint = value
+        } else if provider.hasCustomBaseURL {
+            let trimmed = value.clean
+            if trimmed.isEmpty || trimmed == provider.defaultBaseURL {
+                providerEndpoints.removeValue(forKey: provider.rawValue)
+            } else {
+                providerEndpoints[provider.rawValue] = value
+            }
+        }
+    }
+    var effectiveReplyLanguage: String {
+        let custom = replyLanguage.clean
+        return custom.isEmpty ? resolvedLanguage.nativeName : custom
+    }
+    func renderTargetLanguage(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: ReplyLanguages.token,
+            with: effectiveReplyLanguage,
+            options: .caseInsensitive)
+    }
+    func hasCustomPrompt(_ action: Action) -> Bool {
+        guard let custom = prompts[action.rawValue]?.clean, !custom.isEmpty else { return false }
+        return !Action.isBuiltInDefault(custom, for: action)
+    }
+    func promptTemplate(_ action: Action) -> String {
+        if hasCustomPrompt(action), let custom = prompts[action.rawValue] {
+            return custom
+        }
+        return action.instruction(in: resolvedLanguage)
     }
     func selectedModels(for provider: Provider) -> Set<String> {
         Set(routes.filter { $0.provider == provider && !$0.model.clean.isEmpty }.map { $0.model.clean })
@@ -386,15 +621,66 @@ struct Settings: Codable {
         let insertAt = routes.lastIndex(where: { $0.provider == provider }).map { $0 + 1 } ?? routes.endIndex
         routes.insert(ModelRoute(provider: provider, model: trimmed, enabled: true), at: insertAt)
     }
+    mutating func reorderRoute(id: UUID, to targetID: UUID) {
+        guard id != targetID,
+            let from = routes.firstIndex(where: { $0.id == id }),
+            let to = routes.firstIndex(where: { $0.id == targetID })
+        else { return }
+        routes.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+    }
     func language(_ src: Source) -> String { src == .mic && !micSpeech.isEmpty ? micSpeech : speech }
-    func prompt(_ action: Action) -> String {
-        if let custom = prompts[action.rawValue] {
-            let trimmed = custom.clean
-            if !trimmed.isEmpty && !Action.defaultInstructions[action, default: []].contains(trimmed) {
-                return custom
+    func isOnlineASRConfigured(
+        _ engine: ASR,
+        hasSecret: (String) -> Bool = { !Vault.read($0).isEmpty },
+        hasGoogleServiceAccount: Bool? = nil
+    ) -> Bool {
+        switch engine {
+        case .google:
+            return hasSecret("Google Cloud") || (hasGoogleServiceAccount ?? !GoogleAuth.installed(primaryAccount).isEmpty)
+        case .groq: return hasSecret(Provider.groq.rawValue)
+        case .soniox: return hasSecret("Soniox")
+        case .deepgram: return hasSecret("Deepgram")
+        case .openai: return hasSecret(Provider.openai.rawValue)
+        case .elevenlabs: return hasSecret("ElevenLabs")
+        case .azure: return hasSecret("Azure Speech") && !azureSpeechRegion.clean.isEmpty
+        case .ibmWatson: return hasSecret("IBM Watson") && !ibmWatsonURL.clean.isEmpty
+        case .nvidiaRiva:
+            return !nvidiaRivaURL.clean.isEmpty && (hasSecret(Provider.nvidia.rawValue) || enabledOnlineASR.contains(.nvidiaRiva))
+        case .whisper:
+            return !whisper.clean.isEmpty && enabledOnlineASR.contains(.whisper)
+        default:
+            return true
+        }
+    }
+    func selectableASRChoices(
+        supportsAppleSpeech: Bool = SystemCapabilities.supportsAppleSpeechAnalyzer,
+        hasSecret: (String) -> Bool = { !Vault.read($0).isEmpty },
+        hasGoogleServiceAccount: Bool? = nil
+    ) -> [ASR] {
+        var result = ASR.allCases.filter { $0.isLocal && ($0 != .apple || supportsAppleSpeech) }
+        for engine in ASR.onlineChoices {
+            if enabledOnlineASR.contains(engine),
+                isOnlineASRConfigured(engine, hasSecret: hasSecret, hasGoogleServiceAccount: hasGoogleServiceAccount)
+            {
+                result.append(engine)
             }
         }
-        return action.instruction(in: resolvedLanguage)
+        if asr.isOnlineService && !result.contains(asr) {
+            result.append(asr)
+        }
+        return result
+    }
+    mutating func setOnlineASR(_ engine: ASR, enabled: Bool) {
+        guard engine.isOnlineService else { return }
+        if enabled {
+            if !enabledOnlineASR.contains(engine) { enabledOnlineASR.append(engine) }
+        } else {
+            enabledOnlineASR.removeAll { $0 == engine }
+            if asr == engine { asr = ASR.defaultEngine() }
+        }
+    }
+    func prompt(_ action: Action) -> String {
+        renderTargetLanguage(promptTemplate(action))
     }
 }
 struct Attachment: Codable, Identifiable {
@@ -455,6 +741,20 @@ func clockText(_ seconds: Double) -> String {
     return String(format: "%02d:%02d:%02d", n / 3600, n / 60 % 60, n % 60)
 }
 func ordered(_ lines: [Line]) -> [Line] { lines.sorted { $0.time < $1.time } }
+
+enum ReplyLanguages {
+    static let token = "{targetlanguage}"
+    static let presets = [
+        "简体中文",
+        "繁體中文",
+        "English",
+        "Français",
+        "Español",
+        "日本語",
+        "한국어",
+        "Deutsch",
+    ]
+}
 
 enum SpeechLanguages {
     static let common = ["fr-FR", "en-US", "en-GB", "zh-CN"]

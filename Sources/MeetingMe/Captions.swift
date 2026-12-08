@@ -6,7 +6,8 @@ import Foundation
     typealias TranslateCall = (String, Settings) async throws -> String
     private let settings: Settings, output: Emit, notice: Notice
     private let local: TranslateCall, remote: TranslateCall
-    private var offline = false, closing = false
+    private let allowOfflineFallback: Bool
+    private var offline = false, liveFailed = false, closing = false
     private var queue = [Line](), preview: Line?, livePending = [Line]()
     private var worker: Task<Void, Never>?, socket: Task<Void, Never>?
     private var feed: AsyncStream<Frame>.Continuation?
@@ -18,10 +19,12 @@ import Foundation
     init(
         _ settings: Settings, output: @escaping Emit, notice: @escaping Notice,
         local: @escaping TranslateCall = { try await Offline.shared.translate($0, $1) },
-        remote: @escaping TranslateCall = Translate.remote
+        remote: @escaping TranslateCall = Translate.remote,
+        allowOfflineFallback: Bool = SystemCapabilities.supportsHeadlessAppleTranslation
     ) {
         self.settings = settings; self.output = output; self.notice = notice
         self.local = local; self.remote = remote
+        self.allowOfflineFallback = allowOfflineFallback
         offline = settings.translator == .apple
     }
     func start() {
@@ -90,8 +93,15 @@ import Foundation
         }
     }
     private func fallback(_ reason: String) {
-        guard !offline else { return }
-        offline = true; deadline = nil; feed?.finish(); feed = nil; socket?.cancel()
+        guard !offline, !liveFailed else { return }
+        deadline = nil; feed?.finish(); feed = nil; socket?.cancel()
+        guard allowOfflineFallback else {
+            liveFailed = true
+            livePending.removeAll()
+            notice(tr("实时翻译不可用 · ", en: "Live translation unavailable · ", fr: "Traduction en direct indisponible · ", es: "Traducción en vivo no disponible · ", in: settings.resolvedLanguage) + reason)
+            return
+        }
+        offline = true
         notice(tr("已切换至 Apple 离线翻译 · ", en: "Switched to Apple offline translation · ", fr: "Basculé vers la traduction hors ligne Apple · ", es: "Cambiado a traducción sin conexión de Apple · ", in: settings.resolvedLanguage) + reason)
         queue += livePending; livePending.removeAll(); pump()
     }
@@ -99,6 +109,7 @@ import Foundation
         guard settings.translator != .off else { return }
         if line.partial { preview = line } else { preview = nil }
         if settings.translator == .live && !offline {
+            guard !liveFailed else { return }
             // A final ASR result can arrive well after its live caption.
             // Do not trigger failover just because the speaker stopped.
             if line.time <= lastLiveAudio && lastVoiced <= lastLiveAudio { return }
@@ -131,6 +142,7 @@ import Foundation
                     } else {
                         do { text = try await remote(item.text, settings) } catch {
                             guard !Task.isCancelled else { return }
+                            guard allowOfflineFallback else { throw error }
                             fallback(error.localizedDescription)
                             text = try await local(item.text, settings)
                         }
@@ -145,7 +157,7 @@ import Foundation
     func finish() async {
         closing = true; feed?.finish()
         await socket?.value
-        if !livePending.isEmpty { fallback(tr("补译剩余转录", en: "Finishing remaining translations", fr: "Finalisation des traductions restantes", es: "Completando traducciones restantes", in: settings.resolvedLanguage)) }
+        if !livePending.isEmpty && allowOfflineFallback { fallback(tr("补译剩余转录", en: "Finishing remaining translations", fr: "Finalisation des traductions restantes", es: "Completando traducciones restantes", in: settings.resolvedLanguage)) }
         await worker?.value
     }
     func cancel() {

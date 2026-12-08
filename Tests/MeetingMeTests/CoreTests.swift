@@ -49,16 +49,15 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(transcript[1].contains("00:30:07.312] 我（转录中）"))
         XCTAssertTrue(prompt.user.contains("预算上限") && prompt.user.contains("背景资料"))
         XCTAssertTrue(prompt.user.contains("解释指代") && prompt.system.contains("简体中文"))
-        XCTAssertTrue(
-            try Prompt(.bilingual, settings: s, meeting: m, lines: [], history: [], question: "").system.contains(
-                "英文版"))
+        let bilingual = try Prompt(.bilingual, settings: s, meeting: m, lines: [], history: [], question: "")
+        XCTAssertTrue(bilingual.user.contains("英文版") && bilingual.system.contains("双语"))
     }
     func testMultilingualPromptsAndDefaults() throws {
         let m = Meeting(context: "Context note")
         let lines = [Line(time: 12, speaker: "Other · System", text: "What is the timeline?", partial: true)]
         let expectations: [(AppLanguage, String, String, String, String)] = [
             (.zh, "简体中文", "完整转录", "## 会议总结", "将输入忠实翻译成"),
-            (.en, "Answer and explain in English".lowercased(), "full_transcript", "## Meeting Summary", "Translate the input faithfully"),
+            (.en, "answer and explain in english", "full_transcript", "## Meeting Summary", "Translate the input faithfully"),
             (.fr, "en français", "transcription_complete", "## Compte rendu", "Traduis fidèlement"),
             (.es, "en español", "transcripcion_completa", "## Resumen detallado", "Traduce fielmente"),
         ]
@@ -67,43 +66,53 @@ final class CoreTests: XCTestCase {
             s.uiLanguage = lang
             let prompt = try Prompt(.answer, settings: s, meeting: m, lines: lines, history: [], question: "")
             XCTAssertTrue(prompt.system.lowercased().contains(policyToken), lang.rawValue)
-            XCTAssertTrue(prompt.user.lowercased().contains(policyToken.components(separatedBy: " ").last ?? policyToken), lang.rawValue)
+            XCTAssertTrue(prompt.user.lowercased().contains(lang.nativeName.lowercased()), lang.rawValue)
+            XCTAssertFalse(prompt.user.contains(ReplyLanguages.token), lang.rawValue)
             let data = try object(Data(prompt.user.utf8))
             XCTAssertNotNil(data[transcriptKey] as? [String], lang.rawValue)
             let summary = try Prompt(.summary, settings: s, meeting: m, lines: lines, history: [], question: "")
             XCTAssertTrue(summary.system.contains(summaryHeading), lang.rawValue)
+            XCTAssertTrue(summary.system.contains(lang.nativeName), lang.rawValue)
             XCTAssertTrue(s.effectiveTranslationPrompt.contains(translatePrefix), lang.rawValue)
             for action in Action.allCases {
                 XCTAssertFalse(action.title(in: lang).isEmpty)
                 XCTAssertFalse(action.instruction(in: lang).isEmpty)
             }
-            // Even with a custom prompt, both standard actions and summary must still enforce the UI language.
-            s.prompts[Action.chat.rawValue] = "List key risks."
-            s.prompts[Action.summary.rawValue] = "Summarize briefly."
+            // Custom prompt WITH {targetlanguage} expands the variable dynamically;
+            // custom prompt WITHOUT {targetlanguage} overrides the language freely without forced prefix injection.
+            s.prompts[Action.chat.rawValue] = "List key risks in {targetlanguage}."
+            s.prompts[Action.summary.rawValue] = "Summarize briefly in Japanese."
             let customChat = try Prompt(.chat, settings: s, meeting: m, lines: lines, history: [], question: "Risks?")
             let customSummary = try Prompt(.summary, settings: s, meeting: m, lines: lines, history: [], question: "")
-            XCTAssertTrue(customChat.system.lowercased().contains(policyToken), lang.rawValue)
-            XCTAssertTrue(customChat.user.contains("List key risks."), lang.rawValue)
-            XCTAssertTrue(customSummary.system.contains(summaryHeading), lang.rawValue)
-            XCTAssertTrue(customSummary.system.contains("Summarize briefly."), lang.rawValue)
+            XCTAssertTrue(customChat.user.contains("List key risks in \(lang.nativeName)."), lang.rawValue)
+            XCTAssertTrue(customSummary.system.contains("Summarize briefly in Japanese."), lang.rawValue)
+            XCTAssertFalse(customSummary.system.contains(summaryHeading), lang.rawValue)
         }
-        // A stored built-in default from another language or blank draft must not block switching UI language,
-        // while a genuine custom prompt is preserved and still receives the UI-language enforcement rule.
+        // Decoupled replyLanguage overrides UI language via {targetlanguage}, including custom text.
+        var decoupled = Settings()
+        decoupled.uiLanguage = .zh
+        decoupled.replyLanguage = "English"
+        XCTAssertEqual(decoupled.effectiveReplyLanguage, "English")
+        let decoupledPrompt = try Prompt(.answer, settings: decoupled, meeting: m, lines: lines, history: [], question: "")
+        XCTAssertTrue(decoupledPrompt.system.contains("默认使用 English 回答"))
+        XCTAssertTrue(decoupledPrompt.user.contains("请使用 English 回答"))
+        decoupled.replyLanguage = "中英双语（保留专业术语）"
+        decoupled.prompts[Action.custom.rawValue] = "请用 {targetLanguage} 列出3个要点。"
+        XCTAssertEqual(decoupled.prompt(.custom), "请用 中英双语（保留专业术语） 列出3个要点。")
+
+        // Manual prompt without {targetlanguage} overrides default language without injecting forced prefix.
+        decoupled.prompts[Action.custom.rawValue] = "Reply strictly in French."
+        let overridePrompt = try Prompt(.custom, settings: decoupled, meeting: m, lines: lines, history: [], question: "")
+        let overrideBody = try object(Data(overridePrompt.user.utf8))
+        XCTAssertEqual(overrideBody["任务"] as? String, "Reply strictly in French.")
+
+        // Stored built-in default from another language or blank draft does not block switching UI language.
         var switched = Settings()
         switched.uiLanguage = .en
         switched.prompts[Action.answer.rawValue] = Action.answer.instruction(in: .zh)
-        XCTAssertEqual(switched.prompt(.answer), Action.answer.instruction(in: .en))
+        XCTAssertEqual(switched.prompt(.answer), switched.renderTargetLanguage(Action.answer.instruction(in: .en)))
         switched.prompts[Action.custom.rawValue] = "   "
-        XCTAssertEqual(switched.prompt(.custom), Action.custom.instruction(in: .en))
-        switched.prompts[Action.custom.rawValue] = "Focus only on pricing terms."
-        XCTAssertEqual(switched.prompt(.custom), "Focus only on pricing terms.")
-        switched.uiLanguage = .zh
-        XCTAssertTrue(switched.prompt(.answer).contains("简体中文"))
-        XCTAssertEqual(switched.prompt(.custom), "Focus only on pricing terms.")
-        let customZh = try Prompt(.custom, settings: switched, meeting: m, lines: lines, history: [], question: "")
-        XCTAssertTrue(customZh.system.contains("简体中文"))
-        XCTAssertTrue(customZh.user.contains("请务必使用简体中文回答"))
-        XCTAssertTrue(customZh.user.contains("Focus only on pricing terms."))
+        XCTAssertEqual(switched.prompt(.custom), switched.renderTargetLanguage(Action.custom.instruction(in: .en)))
         var custom = Settings()
         custom.uiLanguage = .fr
         custom.translationPrompt = "Custom prompt {target}"
@@ -732,6 +741,130 @@ final class ReliabilityTests: XCTestCase {
         let deepseekOn = Models.requestBody(deepseek, prompt, nil, webSearch: true)
         let deepseekTools = try XCTUnwrap(deepseekOn["tools"] as? [JSON])
         XCTAssertEqual(deepseekTools.compactMap { $0["type"] as? String }, ["deepseek_web_search", "deepseek_read_url"])
+
+        // Verify OpenAI native (Responses API for web search, Chat Completions otherwise), Anthropic, and OpenRouter.
+        let openai = ModelRoute(provider: .openai, model: "gpt-5", enabled: true)
+        let anthropic = ModelRoute(provider: .anthropic, model: "claude-sonnet-4-6", enabled: true)
+        let openrouter = ModelRoute(provider: .openrouter, model: "openai/gpt-4o", enabled: true)
+        s.routes = [groq, openrouter, anthropic, openai]
+        s.preferredRoute = groq.id
+        XCTAssertEqual(s.webSearchPreferredRoute?.id, openai.id)
+        XCTAssertEqual(s.prioritized(webSearch: true).routes.map(\.provider), [.openai, .anthropic, .openrouter])
+
+        XCTAssertEqual(Models.endpointPath(.openai, model: "gpt-5", webSearch: false), "/chat/completions")
+        XCTAssertEqual(Models.endpointPath(.openai, model: "gpt-5", webSearch: true), "/responses")
+        let openaiOn = Models.requestBody(openai, prompt, Data([1, 2]), webSearch: true)
+        XCTAssertEqual((openaiOn["tools"] as? [JSON])?.first?["type"] as? String, "web_search")
+        XCTAssertNotNil(openaiOn["instructions"] as? String)
+        let openaiExtracted = try Models.extractResponse(
+            .openai,
+            ["output": [["type": "message", "content": [["type": "output_text", "text": "Grounded answer"]]]]],
+            webSearch: true)
+        XCTAssertEqual(openaiExtracted, "Grounded answer")
+
+        XCTAssertEqual(Models.endpointPath(.anthropic, model: "claude-sonnet-4-6", webSearch: true), "/messages")
+        let anthropicOn = Models.requestBody(anthropic, prompt, Data([1, 2]), webSearch: true)
+        XCTAssertEqual((anthropicOn["tools"] as? [JSON])?.first?["type"] as? String, "web_search_20250305")
+        XCTAssertEqual(anthropicOn["max_tokens"] as? Int, 8192)
+        let anthropicExtracted = try Models.extractResponse(
+            .anthropic,
+            [
+                "content": [
+                    ["type": "thinking", "thinking": "internal"],
+                    ["type": "server_tool_use", "name": "web_search"],
+                    ["type": "text", "text": "Part 1 "],
+                    ["type": "text", "text": "Part 2"],
+                ]
+            ],
+            webSearch: true)
+        XCTAssertEqual(anthropicExtracted, "Part 1 Part 2")
+
+        let orOn = Models.requestBody(openrouter, prompt, nil, webSearch: true)
+        XCTAssertEqual((orOn["plugins"] as? [JSON])?.first?["id"] as? String, "web")
+    }
+    func testExpandedProvidersAndSTTFormatting() throws {
+        var s = Settings()
+        // Custom endpoints & headers for routers and native providers.
+        XCTAssertEqual(s.baseURL(for: .openai), "https://api.openai.com/v1")
+        XCTAssertEqual(s.baseURL(for: .anthropic), "https://api.anthropic.com/v1")
+        XCTAssertEqual(s.baseURL(for: .nvidia), "https://integrate.api.nvidia.com/v1")
+        XCTAssertEqual(s.baseURL(for: .litellm), "http://127.0.0.1:4000/v1")
+        XCTAssertEqual(s.baseURL(for: .sidrune), "https://global.sidrune.ai/v1")
+        XCTAssertEqual(s.baseURL(for: .nineRouter), "http://localhost:20128/v1")
+        XCTAssertEqual(s.baseURL(for: .agentRouter), "https://agentrouter.org/v1")
+        s.setBaseURL("https://cn.sidrune.ai/v1", for: .sidrune)
+        XCTAssertEqual(s.baseURL(for: .sidrune), "https://cn.sidrune.ai/v1")
+        let anthropicHeaders = try Models.headers(.anthropic, candidate: "sk-ant-test")
+        XCTAssertEqual(anthropicHeaders["x-api-key"], "sk-ant-test")
+        XCTAssertEqual(anthropicHeaders["anthropic-version"], Models.anthropicVersion)
+        XCTAssertTrue(Provider.litellm.allowsOptionalKey)
+        XCTAssertTrue(Provider.nineRouter.allowsOptionalKey)
+        XCTAssertFalse(Provider.openai.allowsOptionalKey)
+
+        // Deepgram streaming parser & URL builder.
+        let dgURL = Sockets.deepgramURL(s, "auto")
+        XCTAssertTrue(dgURL.contains("model=nova-3"))
+        XCTAssertTrue(dgURL.contains("language=multi"))
+        XCTAssertTrue(dgURL.contains("encoding=linear16"))
+        var dg = DeepgramText()
+        let interim = dg.receive(
+            ["type": "Results", "start": 1.0, "duration": 0.5, "is_final": false, "speech_final": false,
+             "channel": ["alternatives": [["transcript": "hello"]]]],
+            finished: false)
+        XCTAssertEqual(interim.first?.0, "hello")
+        XCTAssertEqual(interim.first?.2, false)
+        let part1 = dg.receive(
+            ["type": "Results", "start": 1.0, "duration": 0.8, "is_final": true, "speech_final": false,
+             "channel": ["alternatives": [["transcript": "hello"]]]],
+            finished: false)
+        XCTAssertEqual(part1.first?.0, "hello")
+        XCTAssertEqual(part1.first?.2, false)
+        let part2 = dg.receive(
+            ["type": "Results", "start": 1.8, "duration": 0.6, "is_final": true, "speech_final": true,
+             "channel": ["alternatives": [["transcript": "world"]]]],
+            finished: false)
+        XCTAssertEqual(part2.first?.0, "hello world")
+        XCTAssertEqual(part2.first?.1, 1.0)
+        XCTAssertEqual(part2.first?.2, true)
+        XCTAssertEqual(dg.committedEnd, 2.4, accuracy: 0.001)
+
+        // Azure locale & IBM Watson model helpers + cloud classification for all 6 new STT engines.
+        XCTAssertEqual(Recognition.azureLocale("zh-Hans"), "zh-CN")
+        XCTAssertEqual(Recognition.azureLocale("en"), "en-US")
+        XCTAssertEqual(Recognition.ibmModel(for: "fr-FR", override: ""), "fr-FR_BroadbandModel")
+        XCTAssertEqual(Recognition.ibmModel(for: "en-US", override: "en-US_Telephony"), "en-US_Telephony")
+        for stt in [ASR.deepgram, .openai, .elevenlabs, .azure, .ibmWatson, .nvidiaRiva] {
+            XCTAssertFalse(stt.isLocal)
+        }
+
+        // Online STT engines appear in selectableASRChoices ONLY when BOTH configured and enabled.
+        var sttSettings = Settings()
+        sttSettings.asr = .nemo
+        let noKeys: (String) -> Bool = { _ in false }
+        let onlyLocal = sttSettings.selectableASRChoices(
+            supportsAppleSpeech: true, hasSecret: noKeys, hasGoogleServiceAccount: false)
+        XCTAssertTrue(onlyLocal.allSatisfy(\.isLocal))
+
+        // Configured (has Deepgram & OpenAI keys) but NOT enabled -> still hidden from picker.
+        let someKeys: (String) -> Bool = { $0 == "Deepgram" || $0 == "OpenAI" }
+        let hiddenUntilEnabled = sttSettings.selectableASRChoices(
+            supportsAppleSpeech: true, hasSecret: someKeys, hasGoogleServiceAccount: false)
+        XCTAssertFalse(hiddenUntilEnabled.contains(.deepgram))
+        XCTAssertFalse(hiddenUntilEnabled.contains(.openai))
+
+        // Enabled AND configured -> appears; enabled WITHOUT key -> stays hidden.
+        sttSettings.setOnlineASR(.deepgram, enabled: true)
+        sttSettings.setOnlineASR(.soniox, enabled: true)
+        let filtered = sttSettings.selectableASRChoices(
+            supportsAppleSpeech: true, hasSecret: someKeys, hasGoogleServiceAccount: false)
+        XCTAssertTrue(filtered.contains(.deepgram))
+        XCTAssertFalse(filtered.contains(.soniox))
+        XCTAssertFalse(filtered.contains(.openai))
+
+        // Turning off the currently active online ASR falls back cleanly to default local engine.
+        sttSettings.asr = .deepgram
+        sttSettings.setOnlineASR(.deepgram, enabled: false)
+        XCTAssertEqual(sttSettings.asr, ASR.defaultEngine())
     }
     func testMultiModelTogglePerProvider() {
         var s = Settings()
@@ -758,6 +891,16 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertTrue(s.selectedModels(for: .gemini).isEmpty)
         XCTAssertEqual(s.routes.filter { $0.provider == .gemini }.count, 1)
         XCTAssertEqual(s.routes.first { $0.provider == .gemini }?.enabled, false)
+
+        // Drag-and-drop reorder moves a route cleanly to the target index in both directions.
+        let r1 = ModelRoute(provider: .openai, model: "gpt-5", enabled: true)
+        let r2 = ModelRoute(provider: .anthropic, model: "claude-sonnet-4-6", enabled: true)
+        let r3 = ModelRoute(provider: .gemini, model: "gemini-2.5-flash", enabled: true)
+        s.routes = [r1, r2, r3]
+        s.reorderRoute(id: r3.id, to: r1.id)
+        XCTAssertEqual(s.routes.map(\.id), [r3.id, r1.id, r2.id])
+        s.reorderRoute(id: r3.id, to: r2.id)
+        XCTAssertEqual(s.routes.map(\.id), [r1.id, r2.id, r3.id])
     }
     func testIndependentFontSizesAndProportionalCodeSize() {
         var s = Settings()
@@ -772,6 +915,99 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(RichAnswer.codeFontSize(for: 20), 16)
         XCTAssertEqual(RichAnswer.codeFontSize(for: 12), 10)
         XCTAssertLessThan(RichAnswer.codeFontSize(for: 15), 15)
+    }
+    func testVaultUpgradeNoticeOnlyTriggersOnceForAdHocUpdatesWithExistingKeys() {
+        // Brand-new user with no stored keys -> never warn.
+        XCTAssertFalse(
+            Vault.shouldWarnBeforeKeychainRead(
+                hasStoredItems: false, isAdHoc: true, savedBuild: nil, currentBuild: "1.6|7|100|200",
+                alreadyWarnedThisLaunch: false))
+        // Updated ad-hoc build with existing keys -> warn once before reading.
+        XCTAssertTrue(
+            Vault.shouldWarnBeforeKeychainRead(
+                hasStoredItems: true, isAdHoc: true, savedBuild: "1.5|6|99|100", currentBuild: "1.6|7|100|200",
+                alreadyWarnedThisLaunch: false))
+        // Same build launched again -> never warn again.
+        XCTAssertFalse(
+            Vault.shouldWarnBeforeKeychainRead(
+                hasStoredItems: true, isAdHoc: true, savedBuild: "1.6|7|100|200", currentBuild: "1.6|7|100|200",
+                alreadyWarnedThisLaunch: false))
+        // Already warned in this launch -> never warn a second time.
+        XCTAssertFalse(
+            Vault.shouldWarnBeforeKeychainRead(
+                hasStoredItems: true, isAdHoc: true, savedBuild: "1.5|6|99|100", currentBuild: "1.6|7|100|200",
+                alreadyWarnedThisLaunch: true))
+        // Certificate-signed build (Developer ID / Apple Development / local cert) -> macOS preserves ACL across updates.
+        XCTAssertFalse(
+            Vault.shouldWarnBeforeKeychainRead(
+                hasStoredItems: true, isAdHoc: false, savedBuild: "1.5|6|99|100", currentBuild: "1.6|7|100|200",
+                alreadyWarnedThisLaunch: false))
+    }
+    func testPlatformCapabilitiesAndMacOS15Normalization() {
+        XCTAssertEqual(ASR.defaultEngine(supportsAppleSpeech: true, nemoAvailable: true), .apple)
+        XCTAssertEqual(ASR.defaultEngine(supportsAppleSpeech: false, nemoAvailable: true), .nemo)
+        XCTAssertEqual(ASR.defaultEngine(supportsAppleSpeech: false, nemoAvailable: false), .mlx)
+        XCTAssertEqual(Translator.defaultEngine(supportsHeadlessTranslation: true), .apple)
+        XCTAssertEqual(Translator.defaultEngine(supportsHeadlessTranslation: false), .off)
+        XCTAssertEqual(Translator.defaultMicEngine(supportsHeadlessTranslation: true), .apple)
+        XCTAssertEqual(Translator.defaultMicEngine(supportsHeadlessTranslation: false), .google)
+
+        // macOS 26+ must leave Apple engines completely untouched.
+        var mac26 = Settings()
+        mac26.asr = .apple
+        mac26.backupASR = .apple
+        mac26.translator = .apple
+        mac26.micTranslator = .apple
+        mac26.normalizeForPlatform(supportsAppleSpeech: true, supportsHeadlessTranslation: true, nemoAvailable: true)
+        XCTAssertEqual(mac26.asr, .apple)
+        XCTAssertEqual(mac26.backupASR, .apple)
+        XCTAssertEqual(mac26.translator, .apple)
+        XCTAssertEqual(mac26.micTranslator, .apple)
+
+        // macOS 15 normalizes imported macOS 26 Apple-only selections without touching other engines.
+        var mac15 = mac26
+        mac15.normalizeForPlatform(supportsAppleSpeech: false, supportsHeadlessTranslation: false, nemoAvailable: true)
+        XCTAssertEqual(mac15.asr, .nemo)
+        XCTAssertEqual(mac15.backupASR, .mlx)
+        XCTAssertEqual(mac15.translator, .off)
+        XCTAssertEqual(mac15.micTranslator, .google)
+
+        var mac15Custom = Settings()
+        mac15Custom.asr = .soniox
+        mac15Custom.backupASR = .qwenSmall
+        mac15Custom.translator = .deepl
+        mac15Custom.micTranslator = .ollama
+        mac15Custom.normalizeForPlatform(supportsAppleSpeech: false, supportsHeadlessTranslation: false, nemoAvailable: true)
+        XCTAssertEqual(mac15Custom.asr, .soniox)
+        XCTAssertEqual(mac15Custom.backupASR, .qwenSmall)
+        XCTAssertEqual(mac15Custom.translator, .deepl)
+        XCTAssertEqual(mac15Custom.micTranslator, .ollama)
+    }
+    @MainActor func testCaptionsWithoutAppleOfflineFallbackRetriesRemoteAndReportsHonestly() async {
+        var s = Settings()
+        s.uiLanguage = .zh
+        s.translator = .deepl
+        var output = [String](), calls = 0, alerts = [String]()
+        let captions = Captions(
+            s, output: { text, _, _ in output.append(text) }, notice: { alerts.append($0) },
+            local: { _, _ in
+                XCTFail("macOS 15 must not invoke headless Apple offline fallback")
+                return ""
+            },
+            remote: { text, _ in
+                calls += 1
+                if calls == 1 { throw Failure("临时断线") }
+                return "译:" + text
+            },
+            allowOfflineFallback: false)
+        captions.accept(Line(time: 1, speaker: "系统", text: "one"))
+        captions.accept(Line(time: 2, speaker: "系统", text: "two"))
+        await captions.finish()
+        XCTAssertEqual(calls, 2)
+        XCTAssertEqual(output, ["译:two"])
+        XCTAssertEqual(alerts.count, 1)
+        XCTAssertFalse(alerts[0].contains("Apple 离线"))
+        XCTAssertTrue(alerts[0].contains("临时断线"))
     }
     func testRealFileRecognitionAndMLX() async throws {
         guard let path = ProcessInfo.processInfo.environment["MEETING_TEST_PCM"] else { throw XCTSkip("需要测试 PCM") }

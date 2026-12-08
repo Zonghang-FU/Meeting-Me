@@ -14,7 +14,16 @@ typealias Emit = @MainActor (String, Double, Bool) -> Void
 typealias Notice = @MainActor (String) -> Void
 
 enum Recognition {
+    static func appleSpeechUnavailableError(in lang: AppLanguage = L10n.current) -> Failure {
+        Failure(tr(
+            "Apple Speech 需要 macOS 26 及以上版本，请在「设置 → 转录」中选择 Nemotron、Qwen3-ASR、Whisper 或云端服务。",
+            en: "Apple Speech requires macOS 26 or later. Choose Nemotron, Qwen3-ASR, Local Whisper, or a cloud engine in Settings → Speech.",
+            fr: "Apple Speech nécessite macOS 26 ou ultérieur. Choisis Nemotron, Qwen3-ASR, Whisper local ou un moteur cloud dans Réglages → Dictée.",
+            es: "Apple Speech requiere macOS 26 o posterior. Elige Nemotron, Qwen3-ASR, Whisper local o un motor en la nube en Ajustes → Voz.",
+            in: lang))
+    }
     static func install(_ code: String) async throws {
+        guard #available(macOS 26.0, *) else { throw appleSpeechUnavailableError() }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: code)) else {
             throw Failure(tr("Apple Speech 不支持该语言", en: "Apple Speech does not support this language", fr: "Apple Speech ne prend pas en charge cette langue", es: "Apple Speech no admite este idioma"))
         }
@@ -39,9 +48,10 @@ enum Recognition {
         case .qwenSmall, .qwenLarge:
             try await qwen(frames, model: settings.asr == .qwenSmall ? .small : .large, language: lang, emit: emit)
         case .soniox: try await Sockets.soniox(frames, settings, lang, emit, committed)
+        case .deepgram: try await Sockets.deepgram(frames, settings, lang, emit, committed)
         case .mlx: try await MLXSpeech.run(frames, lang, emit)
         case .nemo: try await Nemo.run(frames, lang, emit)
-        case .google, .groq, .whisper:
+        case .google, .groq, .whisper, .openai, .elevenlabs, .azure, .ibmWatson, .nvidiaRiva:
             var chunk = Utterance()
             func submit(_ frame: Frame) async throws {
                 let text = try await batch(frame.data, settings, lang)
@@ -56,6 +66,7 @@ enum Recognition {
         }
     }
     static func apple(_ frames: AsyncStream<Frame>, _ lang: String, _ emit: @escaping Emit) async throws {
+        guard #available(macOS 26.0, *) else { throw appleSpeechUnavailableError() }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: lang)),
             await SpeechTranscriber.installedLocales.contains(locale)
         else { throw Failure(tr("请在设置中下载 Apple Speech 的 \(lang) 语言包", en: "Download the Apple Speech \(lang) pack in Settings", fr: "Télécharge le pack Apple Speech \(lang) dans les Réglages", es: "Descarga el paquete de Apple Speech \(lang) en Ajustes")) }
@@ -115,8 +126,50 @@ enum Recognition {
         }
         return config
     }
+    static func azureLocale(_ lang: String) -> String {
+        switch lang {
+        case "zh", "zh-Hans", "zh-Hans-CN": return "zh-CN"
+        case "zh-Hant", "zh-TW": return "zh-TW"
+        case "en": return "en-US"
+        case "fr": return "fr-FR"
+        case "es": return "es-ES"
+        case "ja": return "ja-JP"
+        case "ko": return "ko-KR"
+        case "de": return "de-DE"
+        default: return lang
+        }
+    }
+    static func ibmModel(for lang: String, override: String) -> String {
+        let trimmed = override.clean
+        if !trimmed.isEmpty { return trimmed }
+        if lang == "auto" { return "" }
+        let map = [
+            "en-US": "en-US_BroadbandModel", "en-GB": "en-GB_BroadbandModel", "en": "en-US_BroadbandModel",
+            "zh-CN": "zh-CN_BroadbandModel", "zh-Hans": "zh-CN_BroadbandModel", "zh": "zh-CN_BroadbandModel",
+            "fr-FR": "fr-FR_BroadbandModel", "fr": "fr-FR_BroadbandModel",
+            "es-ES": "es-ES_BroadbandModel", "es": "es-ES_BroadbandModel",
+            "ja-JP": "ja-JP_BroadbandModel", "ja": "ja-JP_BroadbandModel",
+            "de-DE": "de-DE_BroadbandModel", "de": "de-DE_BroadbandModel",
+            "ko-KR": "ko-KR_BroadbandModel", "ko": "ko-KR_BroadbandModel",
+        ]
+        return map[lang] ?? map[lang.baseLanguage] ?? ""
+    }
+    static func multipartWAV(
+        _ pcm: Data, fields: [(String, String)], fileField: String = "file", boundary: String = UUID().uuidString
+    ) -> (data: Data, contentType: String) {
+        var data = Data()
+        for (k, v) in fields {
+            data.add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n")
+        }
+        data.add(
+            "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(fileField)\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        data.append(.wavHeader(pcm.count)); data.append(pcm); data.add("\r\n--\(boundary)--\r\n")
+        return (data, "multipart/form-data; boundary=" + boundary)
+    }
     static func batch(_ pcm: Data, _ s: Settings, _ lang: String) async throws -> String {
-        if s.asr == .google {
+        switch s.asr {
+        case .google:
             let config = googleConfig(lang)
             let result = try await GoogleAuth.shared.request(
                 tr("转录", en: "Transcription", fr: "Transcription", es: "Transcripción", in: s.resolvedLanguage), s.primaryAccount,
@@ -125,27 +178,97 @@ enum Recognition {
             return (result["results"] as? [JSON] ?? []).compactMap {
                 (($0["alternatives"] as? [JSON])?.first)?["transcript"] as? String
             }.joined(separator: " ")
+
+        case .openai:
+            let model = s.openaiSTTModel.clean.isEmpty ? "gpt-4o-mini-transcribe" : s.openaiSTTModel.clean
+            var fields = [("model", model), ("response_format", "json")]
+            if lang != "auto" { fields.append(("language", lang.baseLanguage)) }
+            let body = multipartWAV(pcm, fields: fields)
+            let result = try await HTTP.send(
+                HTTP.request(
+                    "https://api.openai.com/v1/audio/transcriptions", headers: try Models.headers(.openai),
+                    body: body.data, content: body.contentType, timeout: 16))
+            guard let text = result["text"] as? String else {
+                throw Failure(tr("OpenAI 转录响应缺少 text", en: "OpenAI transcription response missing text", fr: "Champ text absent de la réponse OpenAI", es: "Falta el campo text en la respuesta de OpenAI", in: s.resolvedLanguage))
+            }
+            return text
+
+        case .elevenlabs:
+            let key = try Vault.require("ElevenLabs")
+            let model = s.elevenlabsModel.clean.isEmpty ? "scribe_v2" : s.elevenlabsModel.clean
+            var fields = [("model_id", model)]
+            if lang != "auto" { fields.append(("language_code", lang.baseLanguage)) }
+            let body = multipartWAV(pcm, fields: fields)
+            let result = try await HTTP.send(
+                HTTP.request(
+                    "https://api.elevenlabs.io/v1/speech-to-text", headers: ["xi-api-key": key],
+                    body: body.data, content: body.contentType, timeout: 16))
+            guard let text = result["text"] as? String else {
+                throw Failure(tr("ElevenLabs 转录响应缺少 text", en: "ElevenLabs transcription response missing text", fr: "Champ text absent de la réponse ElevenLabs", es: "Falta el campo text en la respuesta de ElevenLabs", in: s.resolvedLanguage))
+            }
+            return text
+
+        case .azure:
+            let key = try Vault.require("Azure Speech")
+            let region = s.azureSpeechRegion.clean
+            guard !region.isEmpty else {
+                throw Failure(tr("请在「设置 → 转录」填写 Azure Speech 区域（如 eastus）", en: "Set the Azure Speech region (e.g. eastus) in Settings → Speech", fr: "Renseigne la région Azure Speech (ex. eastus) dans Réglages → Dictée", es: "Configura la región de Azure Speech (p. ej. eastus) en Ajustes → Voz", in: s.resolvedLanguage))
+            }
+            let def: JSON = lang == "auto" ? [:] : ["locales": [azureLocale(lang)]]
+            let defJSON = String(decoding: try encoded(def), as: UTF8.self)
+            let body = multipartWAV(pcm, fields: [("definition", defJSON)], fileField: "audio")
+            let url = "https://\(region).api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15"
+            let result = try await HTTP.send(
+                HTTP.request(url, headers: ["Ocp-Apim-Subscription-Key": key], body: body.data, content: body.contentType, timeout: 16))
+            if let combined = ((result["combinedPhrases"] as? [JSON])?.first)?["text"] as? String {
+                return combined
+            }
+            return (result["phrases"] as? [JSON] ?? []).compactMap { $0["text"] as? String }.joined(separator: " ")
+
+        case .ibmWatson:
+            let key = try Vault.require("IBM Watson")
+            let base = s.ibmWatsonURL.clean.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !base.isEmpty else {
+                throw Failure(tr("请在「设置 → 转录」填写 IBM Watson 服务实例地址", en: "Set the IBM Watson service instance URL in Settings → Speech", fr: "Renseigne l'URL d'instance IBM Watson dans Réglages → Dictée", es: "Configura la URL de instancia de IBM Watson en Ajustes → Voz", in: s.resolvedLanguage))
+            }
+            let model = ibmModel(for: lang, override: s.ibmWatsonModel)
+            let query = model.isEmpty ? "" : "?model=" + (model.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? model)
+            let auth = "Basic " + Data(("apikey:" + key).utf8).base64EncodedString()
+            var wav = Data.wavHeader(pcm.count); wav.append(pcm)
+            let result = try await HTTP.send(
+                HTTP.request(base + "/v1/recognize" + query, headers: ["Authorization": auth], body: wav, content: "audio/wav", timeout: 16))
+            return (result["results"] as? [JSON] ?? []).compactMap {
+                (($0["alternatives"] as? [JSON])?.first)?["transcript"] as? String
+            }.joined(separator: " ")
+
+        case .nvidiaRiva:
+            let url = s.nvidiaRivaURL.clean.isEmpty ? "http://127.0.0.1:9000/v1/audio/transcriptions" : s.nvidiaRivaURL.clean
+            var fields = [(String, String)]()
+            if !s.nvidiaRivaModel.clean.isEmpty { fields.append(("model", s.nvidiaRivaModel.clean)) }
+            if lang != "auto" { fields.append(("language", azureLocale(lang))) }
+            let body = multipartWAV(pcm, fields: fields)
+            let key = Vault.read(Provider.nvidia.rawValue)
+            let headers = key.isEmpty ? [:] : ["Authorization": "Bearer " + key]
+            let result = try await HTTP.send(
+                HTTP.request(url, headers: headers, body: body.data, content: body.contentType, timeout: 16))
+            if let text = result["text"] as? String { return text }
+            if let transcript = result["transcript"] as? String { return transcript }
+            throw Failure(tr("NVIDIA Riva 转录响应缺少 text", en: "NVIDIA Riva transcription response missing text", fr: "Champ text absent de la réponse NVIDIA Riva", es: "Falta el campo text en la respuesta de NVIDIA Riva", in: s.resolvedLanguage))
+
+        default:
+            let groq = s.asr == .groq
+            let url = groq ? "https://api.groq.com/openai/v1/audio/transcriptions" : s.whisper
+            var fields = [("response_format", "json"), ("model", "whisper-large-v3-turbo")]
+            if lang != "auto" || !groq { fields.append(("language", lang.baseLanguage)) }
+            let body = multipartWAV(pcm, fields: fields)
+            let headers = groq ? try Models.headers(.groq) : [:]
+            let result = try await HTTP.send(
+                HTTP.request(url, headers: headers, body: body.data, content: body.contentType, timeout: 16))
+            guard let text = result["text"] as? String else {
+                throw Failure(tr("转录响应缺少 text", en: "Transcription response missing text", fr: "Champ text absent de la réponse", es: "Falta el campo text en la respuesta", in: s.resolvedLanguage))
+            }
+            return text
         }
-        let groq = s.asr == .groq
-        let url = groq ? "https://api.groq.com/openai/v1/audio/transcriptions" : s.whisper
-        let boundary = UUID().uuidString
-        var data = Data()
-        var fields = ["response_format": "json", "model": "whisper-large-v3-turbo"]
-        if lang != "auto" || !groq { fields["language"] = lang.baseLanguage }
-        for (k, v) in fields {
-            data.add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(k)\"\r\n\r\n\(v)\r\n")
-        }
-        data.add(
-            "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
-        )
-        data.append(.wavHeader(pcm.count)); data.append(pcm); data.add("\r\n--\(boundary)--\r\n")
-        let headers = groq ? try Models.headers(.groq) : [:]
-        let result = try await HTTP.send(
-            HTTP.request(
-                url, headers: headers, body: data, content: "multipart/form-data; boundary=" + boundary, timeout: 16
-            ))
-        guard let text = result["text"] as? String else { throw Failure(tr("转录响应缺少 text", en: "Transcription response missing text", fr: "Champ text absent de la réponse", es: "Falta el campo text en la respuesta")) }
-        return text
     }
 }
 struct Utterance {

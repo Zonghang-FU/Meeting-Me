@@ -20,6 +20,21 @@ final class RecoveryTests: XCTestCase {
         XCTAssertEqual(s.recognitionOrder, [.apple])
     }
 
+    func testConfiguredOrderOnMacOS15OmitsAppleSpeech() {
+        var s = Settings()
+        for provider in [ASR.google, .groq, .whisper, .soniox] {
+            s.asr = provider
+            s.backupASR = .qwenLarge
+            XCTAssertEqual(s.recognitionOrder(supportsAppleSpeech: false), [provider, .qwenLarge])
+            s.backupASR = .apple
+            XCTAssertEqual(s.recognitionOrder(supportsAppleSpeech: false), [provider])
+        }
+        for provider in [ASR.mlx, .nemo, .qwenSmall, .qwenLarge] {
+            s.asr = provider
+            XCTAssertEqual(s.recognitionOrder(supportsAppleSpeech: false), [provider])
+        }
+    }
+
     @MainActor func testOnlyErrorsSwitchAndUnfinishedAudioIsReplayed() async throws {
         var s = Settings()
         s.asr = .google

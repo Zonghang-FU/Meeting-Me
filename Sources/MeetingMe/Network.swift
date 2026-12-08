@@ -156,21 +156,52 @@ private struct DER {
     }
 }
 enum Models {
+    static let anthropicVersion = "2023-06-01"
+
     static func headers(_ p: Provider, candidate: String? = nil) throws -> [String: String] {
-        if p == .gemini { return ["x-goog-api-key": try candidate ?? Vault.require(p.rawValue)] }
-        let key = try candidate ?? (p == .custom ? Vault.read(p.rawValue) : Vault.require(p.rawValue))
-        return key.isEmpty ? [:] : ["Authorization": "Bearer " + key]
+        if p == .gemini {
+            return ["x-goog-api-key": try candidate ?? Vault.require(p.rawValue)]
+        }
+        if p == .anthropic {
+            return [
+                "x-api-key": try candidate ?? Vault.require(p.rawValue),
+                "anthropic-version": anthropicVersion,
+            ]
+        }
+        let key = try candidate ?? (p.allowsOptionalKey ? Vault.read(p.rawValue) : Vault.require(p.rawValue))
+        var out = [String: String]()
+        if !key.isEmpty { out["Authorization"] = "Bearer " + key }
+        if p == .openrouter { out["X-Title"] = "Meeting Me" }
+        return out
     }
     static func list(_ p: Provider, _ settings: Settings, candidate: String? = nil) async throws -> [String] {
         let base = p.base(settings).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let result = try await HTTP.json(
-            base + "/models" + (p == .gemini ? "?pageSize=1000" : ""), headers: headers(p, candidate: candidate))
+        let suffix: String
+        switch p {
+        case .gemini: suffix = "/models?pageSize=1000"
+        case .anthropic: suffix = "/models?limit=100"
+        default: suffix = "/models"
+        }
+        let result = try await HTTP.json(base + suffix, headers: headers(p, candidate: candidate))
         if p == .gemini {
             return (result["models"] as? [JSON] ?? []).filter {
                 ($0["supportedGenerationMethods"] as? [String])?.contains("generateContent") == true
             }.compactMap { ($0["name"] as? String)?.replacingOccurrences(of: "models/", with: "") }.sorted()
         }
-        return (result["data"] as? [JSON] ?? []).compactMap { $0["id"] as? String }.sorted()
+        if let rows = result["data"] as? [JSON] {
+            return rows.compactMap { $0["id"] as? String }.sorted()
+        }
+        return (result["models"] as? [JSON] ?? []).compactMap {
+            ($0["id"] as? String) ?? ($0["name"] as? String)
+        }.sorted()
+    }
+    static func endpointPath(_ p: Provider, model: String, webSearch: Bool) -> String {
+        switch p {
+        case .gemini: return "/models/" + model + ":generateContent"
+        case .anthropic: return "/messages"
+        case .openai where webSearch: return "/responses"
+        default: return "/chat/completions"
+        }
     }
     static func requestBody(_ route: ModelRoute, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false) -> JSON {
         let p = route.provider
@@ -185,14 +216,81 @@ enum Models {
             }
             return body
         }
+        if p == .anthropic {
+            var body: JSON = [
+                "model": model,
+                "max_tokens": 8192,
+                "system": prompt.system,
+                "messages": prompt.anthropic(jpeg),
+            ]
+            if webSearch {
+                body["tools"] = [
+                    [
+                        "type": "web_search_20250305",
+                        "name": "web_search",
+                        "max_uses": 5,
+                    ]
+                ]
+            }
+            return body
+        }
+        if p == .openai && webSearch {
+            return [
+                "model": model,
+                "instructions": prompt.system,
+                "input": prompt.openAIResponses(jpeg),
+                "tools": [["type": "web_search"]],
+            ]
+        }
         var body: JSON = ["model": model, "messages": prompt.openAI(jpeg)]
         if p == .deepseek && webSearch {
             body["tools"] = [
                 ["type": "deepseek_web_search"],
                 ["type": "deepseek_read_url"],
             ]
+        } else if p == .openrouter && webSearch {
+            body["plugins"] = [["id": "web"]]
         }
         return body
+    }
+    static func extractResponse(_ p: Provider, _ result: JSON, webSearch: Bool) throws -> String {
+        if p == .gemini {
+            let choice = (result["candidates"] as? [JSON])?.first
+            let partsOut = (choice?["content"] as? JSON)?["parts"] as? [JSON]
+            return try nonempty(
+                partsOut?.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined())
+        }
+        if p == .anthropic {
+            let blocks = result["content"] as? [JSON]
+            let text = blocks?
+                .filter { $0["type"] as? String == "text" }
+                .compactMap { $0["text"] as? String }
+                .joined()
+            return try nonempty(text)
+        }
+        if p == .openai && webSearch {
+            if let direct = result["output_text"] as? String, !direct.clean.isEmpty {
+                return direct.clean
+            }
+            let outputs = result["output"] as? [JSON] ?? []
+            var chunks = [String]()
+            for item in outputs where item["type"] as? String == "message" {
+                for block in item["content"] as? [JSON] ?? [] where block["type"] as? String == "output_text" {
+                    if let text = block["text"] as? String { chunks.append(text) }
+                }
+            }
+            return try nonempty(chunks.joined())
+        }
+        let first = (result["choices"] as? [JSON])?.first
+        let msg = first?["message"] as? JSON
+        if let text = msg?["content"] as? String {
+            return try nonempty(text)
+        }
+        if let blocks = msg?["content"] as? [JSON] {
+            let text = blocks.compactMap { $0["text"] as? String }.joined()
+            return try nonempty(text)
+        }
+        return try nonempty(nil)
     }
     static func run(_ route: ModelRoute, _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false) async throws
         -> String
@@ -202,18 +300,9 @@ enum Models {
         let model = route.model.clean
         let body = requestBody(route, prompt, jpeg, webSearch: webSearch)
         let timeout: Double = webSearch ? 60 : 35
-        if p == .gemini {
-            let result = try await HTTP.json(
-                base + "/models/" + model + ":generateContent", body, headers: headers(p), timeout: timeout)
-            let choice = (result["candidates"] as? [JSON])?.first
-            let partsOut = (choice?["content"] as? JSON)?["parts"] as? [JSON]
-            return try nonempty(
-                partsOut?.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined())
-        }
-        let result = try await HTTP.json(
-            base + "/chat/completions", body, headers: headers(p), timeout: timeout)
-        let first = (result["choices"] as? [JSON])?.first
-        return try nonempty((first?["message"] as? JSON)?["content"] as? String)
+        let path = endpointPath(p, model: model, webSearch: webSearch)
+        let result = try await HTTP.json(base + path, body, headers: headers(p), timeout: timeout)
+        return try extractResponse(p, result, webSearch: webSearch)
     }
     static func answer(
         _ settings: Settings, _ prompt: Prompt, _ jpeg: Data?, webSearch: Bool = false,
@@ -247,7 +336,7 @@ enum Models {
         throw Failure(
             errors.isEmpty
                 ? (webSearch
-                    ? tr("没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek 或 Gemini 模型。", en: "No web-search model configured. Enable a DeepSeek or Gemini model in Settings → Models.", fr: "Aucun modèle compatible recherche web configuré. Active un modèle DeepSeek ou Gemini dans Réglages → Modèles.", es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek o Gemini en Ajustes → Modelos.", in: l)
+                    ? tr("没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。", en: "No web-search model configured. Enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.", fr: "Aucun modèle compatible recherche web configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.", es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.", in: l)
                     : tr("请在设置的「回答模型」中选择并启用模型。", en: "Please select and enable a model in Settings → Models.", fr: "Sélectionne et active un modèle dans Réglages → Modèles.", es: "Selecciona y activa un modelo en Ajustes → Modelos.", in: l))
                 : errors.joined(separator: "\n"))
     }

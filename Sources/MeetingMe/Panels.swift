@@ -407,7 +407,7 @@ struct Overlay: View {
                     }.buttonStyle(.plain)
                 }
             }
-            AskBar(s: s)
+            AskBar(s: s, inPanel: true)
         }.modifier(PanelSurface(settings: s.settings))
             .onChange(of: s.replies.count) { _, _ in s.collapsed = false }
             .onChange(of: s.notices.last) { _, value in if value != nil { s.collapsed = false } }

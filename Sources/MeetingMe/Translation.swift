@@ -5,8 +5,14 @@ import Translation
 actor Offline {
     static let shared = Offline()
     private var sessions = [String: TranslationSession]()
+    private static func makeAvailability() -> LanguageAvailability {
+        if #available(macOS 26.4, *) {
+            return LanguageAvailability(preferredStrategy: .lowLatency)
+        }
+        return LanguageAvailability()
+    }
     static func languages(_ target: String) async -> [(String, Bool)] {
-        let a = LanguageAvailability(preferredStrategy: .lowLatency)
+        let a = makeAvailability()
         var list = [(String, Bool)]()
         for lang in await a.supportedLanguages {
             let state = await a.status(from: lang, to: .init(identifier: target))
@@ -25,7 +31,15 @@ actor Offline {
         }
         let key = code + ">" + s.target
         if sessions[key] == nil {
-            let a = LanguageAvailability(preferredStrategy: .lowLatency)
+            guard #available(macOS 26.0, *) else {
+                throw Failure(tr(
+                    "Apple 离线翻译需要 macOS 26 及以上版本，请在「设置 → 翻译」选择 Google、DeepL 或 Ollama。",
+                    en: "Apple offline translation requires macOS 26 or later. Choose Google, DeepL, or Ollama in Settings → Translate.",
+                    fr: "La traduction hors ligne Apple nécessite macOS 26 ou ultérieur. Choisis Google, DeepL ou Ollama dans Réglages → Traduire.",
+                    es: "La traducción sin conexión de Apple requiere macOS 26 o posterior. Elige Google, DeepL u Ollama en Ajustes → Traducir.",
+                    in: s.resolvedLanguage))
+            }
+            let a = Self.makeAvailability()
             let languages = await a.supportedLanguages
             let to = Locale.Language(identifier: s.target)
             // An English regional pack can translate English from another region.
@@ -44,7 +58,11 @@ actor Offline {
                     es: "Traducción sin conexión de Apple no lista. Descarga \(code) → \(s.target) en Ajustes.",
                     in: s.resolvedLanguage))
             }
-            sessions[key] = TranslationSession(installedSource: from, target: to, preferredStrategy: .lowLatency)
+            if #available(macOS 26.4, *) {
+                sessions[key] = TranslationSession(installedSource: from, target: to, preferredStrategy: .lowLatency)
+            } else {
+                sessions[key] = TranslationSession(installedSource: from, target: to)
+            }
         }
         guard let session = sessions[key] else {
             throw Failure(tr("无法准备离线翻译", en: "Could not prepare offline translation", fr: "Impossible de préparer la traduction hors ligne", es: "No se pudo preparar la traducción sin conexión", in: s.resolvedLanguage))

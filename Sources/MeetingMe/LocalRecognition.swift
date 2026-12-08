@@ -82,6 +82,7 @@ extension Recognition {
     /// SpeechTranscriber needs a concrete locale before it can start. Detect
     /// from the first spoken seconds locally, then replay them into Apple.
     static func automaticApple(_ frames: AsyncStream<Frame>, _ emit: @escaping Emit) async throws {
+        guard #available(macOS 26.0, *) else { throw appleSpeechUnavailableError() }
         guard LocalModel.small.installed else {
             throw Failure(tr(
                 "Apple 自动选语言需要 Qwen3-ASR 0.6B，请在转录设置下载，或手动选择语言。",

@@ -104,6 +104,7 @@ enum AudioImport {
         }
         guard !active, !changing, !importing else { return }
         let panel = NSOpenPanel()
+        if settings.stealth { panel.sharingType = .none }
         panel.allowedContentTypes = [.audio, .mpeg4Movie, .quickTimeMovie]
         panel.message = tr(
             "使用当前转录设置处理文件并保存为会议。选择云端转录时，音频会发送至该服务。",
@@ -168,6 +169,7 @@ enum AudioImport {
             flash(tr("已复制带时间和说话人的转录", en: "Copied transcript with timestamps and speakers", fr: "Transcription copiée avec horodatages et locuteurs", es: "Transcripción copiada con marcas de tiempo y hablantes", in: l))
         } else {
             let panel = NSSavePanel(); panel.allowedContentTypes = [.plainText]
+            if settings.stealth { panel.sharingType = .none }
             panel.nameFieldStringValue = tr("会议转录 ", en: "Transcript ", fr: "Transcription ", es: "Transcripción ", in: l) + Meeting.folderName(meeting?.start ?? Date()) + ".txt"
             if panel.runModal() == .OK, let url = panel.url {
                 persist { try text.write(to: url, atomically: true, encoding: .utf8) }

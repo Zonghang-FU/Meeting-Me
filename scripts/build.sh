@@ -21,7 +21,20 @@ iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.ic
 if [[ -d Vendor/FluidAudio ]]; then
   cp -R Vendor/FluidAudio/{LICENSE,ThirdPartyLicenses} "$app/Contents/Resources/"
 fi
-codesign --force --sign "${SIGN_IDENTITY:--}" --timestamp=none "$app"
+sign_identity="${SIGN_IDENTITY:-}"
+if [[ -z "$sign_identity" ]]; then
+  identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
+  for pattern in "Developer ID Application:" "Meeting Me Dev" "Apple Development:"; do
+    match=$(printf '%s\n' "$identities" | grep -m1 "$pattern" | sed -E 's/.*"([^"]+)".*/\1/' || true)
+    if [[ -n "$match" ]]; then
+      sign_identity="$match"
+      break
+    fi
+  done
+  sign_identity="${sign_identity:--}"
+fi
+echo "Signing with: $sign_identity"
+codesign --force --sign "$sign_identity" --timestamp=none "$app"
 codesign --verify --strict "$app"
 if [[ -d "$target" ]]; then
   # Atomic exchange avoids modifying a signed executable in place.

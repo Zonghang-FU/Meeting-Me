@@ -57,7 +57,7 @@ Pure **Swift, SwiftUI, and Core Audio** in a tiny **~14 MB** app bundle (models 
 | 🏃 Fastest zero-setup start | **Apple Speech** — download an offline pack and go |
 | 🚀 Max out your Apple Silicon GPU | **MLX** — Nemotron 3.5 or Qwen3-ASR 0.6B & 1.7B |
 | 🧩 System-managed acceleration | **Core ML** — Nemotron 3.5 across Apple hardware |
-| ☁️ Bring your favorite service | **Google Cloud Speech, Groq, Soniox**, or your own **whisper.cpp** |
+| ☁️ Bring your favorite service | **Deepgram (Streaming), OpenAI Whisper, ElevenLabs, Azure Speech, IBM Watson, NVIDIA Riva, Google Cloud, Groq, Soniox**, or **whisper.cpp** |
 
 📊 **Real M1 Max benchmark:** On a 6.02-second English clip, warmed-up Nemotron finished in a median of **0.24s on MLX** and **1.42s on Core ML**! Blazing fast, zero friction.
 
@@ -83,9 +83,9 @@ Drop in your agenda, resume, or project docs before the call. Every question inc
 - **Answer:** Drafts a spoken-ready reply grounded in your own notes.
 - **Recap & Follow-up:** Zoned out for a minute? Catch up instantly and get 3 sharp follow-up questions.
 - **Screenshot & Region Capture:** Snap the full display or drag a region — renders crisp Markdown, proportional code blocks, and one-click copy!
-- **Per-Meeting Web Search (`🌐 Web`):** Temporarily enable live web search for the current call using **DeepSeek** or **Gemini** official search tools — automatically switches to a search-capable model and resets when the meeting ends.
+- **Per-Meeting Web Search (`🌐 Web`):** Temporarily enable live web search for the current call using **DeepSeek, Gemini, OpenAI, Anthropic**, or **OpenRouter** official search tools — automatically switches to a search-capable model and resets when the meeting ends.
 
-Edit every preset in **Settings → Prompts**, select **multiple models per provider**, and switch freely between **Gemini, Groq, DeepSeek**, and any **OpenAI-compatible endpoint (including local Ollama)** with automatic model fallback.
+Edit every preset in **Settings → Prompts** with an independent **Reply Language (`{targetlanguage}`)** variable (presets or custom text, overridable per prompt), drag-and-drop model failover ordering, and 12 AI providers: **OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter**, and any **OpenAI-compatible endpoint (including local Ollama)**.
 
 ### 04 · 📂 Synced lyrics-style playback, batch management & clean storage
 Browse past meetings or import local audio/video from **History**. Enjoy **music-player-style synced transcript playback** (single-click to seek, double-click to play, smart auto-scroll), aligned waveform & scrub bar, **batch delete**, and separated `Settings/` & `Meetings/` folders. Automatic post-meeting summaries use only the raw transcript — your private Q&A and background notes never leak into the summary.
@@ -94,11 +94,11 @@ Browse past meetings or import local audio/video from **History**. Enjoy **music
 
 ## 🚀 Get started
 
-Requires **macOS 26.4+** on **Apple Silicon**.
+Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech `SpeechAnalyzer` and Apple Offline Translation require macOS 26.0+, with low-latency translation strategy on macOS 26.4+; macOS 15 supports Nemotron Core ML, MLX, Whisper, Cloud ASR, Google / DeepL / Ollama / Google Live Translation, WebRTC AEC3, and Stealth Mode in full.)*
 
 ### Option 1 · Download Prebuilt App (No Xcode needed)
 
-1. Download `Meeting-Me-v1.6-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v1.7-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `Applications`.
 3. Since this free open-source build is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS blocks the first launch, run once in Terminal:
 

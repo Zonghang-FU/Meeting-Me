@@ -31,4 +31,4 @@ if local {
         ),
     ]
 }
-let package = Package(name: "MeetingMe", platforms: [.macOS("26.4")], targets: targets, cxxLanguageStandard: .cxx17)
+let package = Package(name: "MeetingMe", platforms: [.macOS(.v15)], targets: targets, cxxLanguageStandard: .cxx17)

@@ -37,7 +37,10 @@ final class FloatingPanel: NSPanel {
     let keys = HotKeys()
     private var holdOriginal: Bool?
     private var holdTimer: Timer?
+    private enum PanelPopover { case settings, models }
     private var panelMenu: FloatingPanel?
+    private var panelPopoverKind: PanelPopover?
+    private weak var panelMenuAnchor: NSWindow?
     private var menuMonitors = [Any]()
     private var selection = [FloatingPanel]()
     private var passItem: NSMenuItem?
@@ -96,7 +99,9 @@ final class FloatingPanel: NSPanel {
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
                     [weak self] notification in
                     MainActor.assumeIsolated {
-                        guard let self, self.panelMenu != nil, notification.object as? NSWindow === self.current
+                        guard let self, self.panelMenu != nil,
+                            let anchor = self.panelMenuAnchor,
+                            notification.object as? NSWindow === anchor
                         else { return }
                         self.positionPanelMenu()
                     }
@@ -106,26 +111,38 @@ final class FloatingPanel: NSPanel {
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.endHold(); self?.closePanelMenu()
                 }
             })
         makeMenu(); registerShortcuts(); privacy(); showMain()
         for name in [
             NSApplication.didBecomeActiveNotification, NSApplication.didChangeScreenParametersNotification,
-            NSWindow.didBecomeKeyNotification, NSWindow.didDeminiaturizeNotification,
-            NSWindow.didChangeScreenNotification,
+            NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+            NSWindow.didDeminiaturizeNotification, NSWindow.didChangeScreenNotification,
+            NSWindow.willBeginSheetNotification,
         ] {
             watchers.append(
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    Task { @MainActor in self?.protect() }
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+                    [weak self] notification in
+                    MainActor.assumeIsolated {
+                        if let host = notification.object as? NSWindow,
+                            let sheet = host.attachedSheet,
+                            self?.session.settings.stealth == true
+                        {
+                            sheet.sharingType = .none
+                            sheet.isExcludedFromWindowsMenu = true
+                            sheet.collectionBehavior.insert([.transient, .ignoresCycle])
+                        }
+                        self?.protect()
+                    }
                 })
         }
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             watchers.append(
                 NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) {
                     [weak self] _ in
-                    Task { @MainActor in self?.protect() }
+                    MainActor.assumeIsolated { self?.protect() }
                 })
         }
         protection = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -153,10 +170,17 @@ final class FloatingPanel: NSPanel {
             }
         }
     }
+    private func applyWindowMetadata() {
+        let on = session.settings.stealth
+        main?.title = on ? "" : "Meeting Me"
+        panel?.title = on ? "" : "Meeting Me"
+        subtitles?.title = on ? "" : L10n.subtitlesWindowTitle(in: session.lang)
+    }
     func privacy() {
         let on = session.settings.stealth
         status.isVisible = !on
         updateIcon()
+        applyWindowMetadata()
         main.collectionBehavior = on ? [.transient, .ignoresCycle] : []
         main.isExcludedFromWindowsMenu = on
         protect()
@@ -167,8 +191,22 @@ final class FloatingPanel: NSPanel {
         // Reapply even if AppKit still reports .none. Activation, display and
         // Space transitions can invalidate the compositor's previous setting.
         for window in NSApp.windows {
+            if NSStringFromClass(type(of: window)).contains("StatusBar") { continue }
             if stealth || window === panelMenu || selection.contains(where: { $0 === window }) {
                 window.sharingType = .none
+                if stealth {
+                    window.isExcludedFromWindowsMenu = true
+                    if window !== panel && window !== subtitles && window !== panelMenu
+                        && !selection.contains(where: { $0 === window })
+                    {
+                        window.collectionBehavior.insert([.transient, .ignoresCycle])
+                    }
+                }
+                if let sheet = window.attachedSheet, stealth {
+                    sheet.sharingType = .none
+                    sheet.isExcludedFromWindowsMenu = true
+                    sheet.collectionBehavior.insert([.transient, .ignoresCycle])
+                }
             } else if window === main || window === panel || window === subtitles {
                 window.sharingType = .readOnly
             }
@@ -220,7 +258,10 @@ final class FloatingPanel: NSPanel {
         } else {
             hidden = true; cancelSelection()
             panel.orderOut(nil); subtitles.orderOut(nil); main.orderOut(nil)
-            for window in NSApp.windows where window.isVisible && window.canBecomeKey { window.orderOut(nil) }
+            for window in NSApp.windows
+            where window.isVisible && window.canBecomeKey && window.sheetParent == nil {
+                window.orderOut(nil)
+            }
         }
     }
     @objc func hideBriefly() {
@@ -277,14 +318,24 @@ final class FloatingPanel: NSPanel {
     }
     func closePanelMenu() {
         menuMonitors.forEach { NSEvent.removeMonitor($0) }; menuMonitors.removeAll()
+        panelPopoverKind = nil
+        panelMenuAnchor = nil
         guard let menu = panelMenu else { return }
         panelMenu = nil
         menu.parent?.removeChildWindow(menu)
         menu.orderOut(nil)
     }
     private func positionPanelMenu() {
-        guard let menu = panelMenu, let bounds = current.screen?.visibleFrame else { return }
-        let frame = current.frame, size = menu.frame.size
+        guard let menu = panelMenu, let anchor = panelMenuAnchor, let bounds = anchor.screen?.visibleFrame else {
+            return
+        }
+        let frame = anchor.frame, size = menu.frame.size
+        if panelPopoverKind == .models {
+            let x = max(bounds.minX, min(frame.minX + 12, bounds.maxX - size.width))
+            let y = max(bounds.minY, min(frame.minY + 58, bounds.maxY - size.height))
+            menu.setFrameOrigin(NSPoint(x: x, y: y))
+            return
+        }
         let right = frame.maxX + 6, left = frame.minX - size.width - 6
         let x =
             right + size.width <= bounds.maxX ? right : (left >= bounds.minX ? left : frame.maxX - size.width - 8)
@@ -295,21 +346,37 @@ final class FloatingPanel: NSPanel {
                 y: max(bounds.minY, min(top, bounds.maxY) - size.height)))
     }
     func togglePanelMenu() {
-        if panelMenu != nil { closePanelMenu(); return }
+        if panelMenu != nil && panelPopoverKind == .settings { closePanelMenu(); return }
+        closePanelMenu()
         guard session.recording, current.isVisible, !session.passThrough else { return }
-        let body = NSHostingView(rootView: PanelMenu(s: session))
+        presentProtectedPopover(kind: .settings, anchor: current, content: PanelMenu(s: session))
+    }
+    func toggleModelMenu(inPanel: Bool) {
+        if panelMenu != nil && panelPopoverKind == .models { closePanelMenu(); return }
+        closePanelMenu()
+        let anchor: NSWindow = inPanel ? current : main
+        guard anchor.isVisible else { return }
+        if inPanel && session.passThrough { return }
+        guard !session.settings.enabledRoutes.isEmpty else { return }
+        presentProtectedPopover(kind: .models, anchor: anchor, content: ModelQuickMenu(s: session))
+    }
+    private func presentProtectedPopover<Content: View>(kind: PanelPopover, anchor: NSWindow, content: Content) {
+        let body = NSHostingView(rootView: content)
         let menu = FloatingPanel(
             contentRect: NSRect(origin: .zero, size: body.fittingSize),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         // Set protection before attaching the child, which can itself order it on screen.
         menu.sharingType = .none
         menu.isReleasedWhenClosed = false; menu.isExcludedFromWindowsMenu = true
-        menu.collectionBehavior = current.collectionBehavior; menu.level = current.level
+        menu.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        menu.level = NSWindow.Level(rawValue: max(anchor.level.rawValue, NSWindow.Level.floating.rawValue))
         menu.hidesOnDeactivate = false; menu.backgroundColor = .clear; menu.isOpaque = false
         menu.hasShadow = true; menu.contentView = body
         panelMenu = menu
+        panelPopoverKind = kind
+        panelMenuAnchor = anchor
         positionPanelMenu()
-        current.addChildWindow(menu, ordered: .above)
+        anchor.addChildWindow(menu, ordered: .above)
         menu.makeKeyAndOrderFront(nil); protect()
         if let local = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseUp, .rightMouseDown, .keyDown],
@@ -319,7 +386,7 @@ final class FloatingPanel: NSPanel {
                 if event.type == .keyDown {
                     if event.keyCode == kVK_Escape { self.closePanelMenu(); return nil }
                 } else if event.window !== menu {
-                    // Let a second click on the settings button toggle the existing menu.
+                    // Let a second click on the trigger button toggle the existing menu.
                     DispatchQueue.main.async { [weak self, weak menu] in
                         if self?.panelMenu === menu { self?.closePanelMenu() }
                     }
@@ -385,7 +452,7 @@ final class FloatingPanel: NSPanel {
         rebuildMenus()
     }
     func updateLanguage() {
-        subtitles?.title = L10n.subtitlesWindowTitle(in: session.lang)
+        applyWindowMetadata()
         rebuildMenus()
         protect()
     }

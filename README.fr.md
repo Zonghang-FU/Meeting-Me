@@ -57,7 +57,7 @@ Meeting Me vous offre gratuitement la protection de fenêtre, la transcription l
 | 🏃 Démarrage immédiat sans prise de tête | **Apple Speech** — téléchargez un pack hors ligne et c’est parti |
 | 🚀 Puissance maximale du GPU Apple Silicon | **MLX** — Nemotron 3.5 ou Qwen3-ASR 0.6B & 1.7B |
 | 🧩 Accélération gérée par macOS | **Core ML** — Nemotron 3.5 sur votre matériel Apple |
-| ☁️ Vos services préférés | **Google Cloud Speech, Groq, Soniox** ou votre serveur **whisper.cpp** |
+| ☁️ Vos services préférés | **Deepgram (Streaming), OpenAI Whisper, ElevenLabs, Azure Speech, IBM Watson, NVIDIA Riva, Google Cloud, Groq, Soniox** ou **whisper.cpp** |
 
 📊 **Mesure réelle (M1 Max) :** sur un extrait anglais de 6,02 secondes, Nemotron préchauffé a mis une médiane de **0,24 s avec MLX** et **1,42 s avec Core ML** !
 
@@ -83,9 +83,9 @@ Glissez votre ordre du jour, CV ou notes de projet avant l’appel. L’assistan
 - **Réponse :** Rédige une réponse prête à être prononcée, fidèle à vos documents.
 - **Résumé & Relances :** Un moment d’inattention ? Rattrapez le sujet instantanément et obtenez 3 questions de suivi pertinentes.
 - **Capture d’écran ou de zone :** Capturez l’écran ou sélectionnez une zone — rendu Markdown propre, blocs de code proportionnels et copie en un clic !
-- **Recherche web par réunion (`🌐 Web`) :** Activez ponctuellement la recherche web pour la réunion en cours via **DeepSeek** ou **Gemini** (bascule automatique et remise à zéro en fin d’appel).
+- **Recherche web par réunion (`🌐 Web`) :** Activez ponctuellement la recherche web pour la réunion en cours via **DeepSeek, Gemini, OpenAI, Anthropic** ou **OpenRouter** (bascule automatique et remise à zéro en fin d’appel).
 
-Personnalisez chaque prompt dans **Réglages → Prompts**, sélectionnez **plusieurs modèles par fournisseur** et basculez entre **Gemini, Groq, DeepSeek** et tout serveur **compatible OpenAI (dont Ollama en local)** avec secours automatique.
+Personnalisez chaque prompt dans **Réglages → Prompts** avec une **langue de réponse indépendante (`{targetlanguage}`)**, glissez-déposez l’ordre de priorité et choisissez parmi 12 fournisseurs : **OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Groq, NVIDIA NIM, LiteLLM, Sidrune, 9Router, AgentRouter** et tout serveur **compatible OpenAI (dont Ollama en local)**.
 
 ### 04 · 📂 Lecture synchronisée façon paroles, suppression groupée & dossiers séparés
 Importez un fichier audio ou vidéo ou réécoutez vos réunions depuis l’**Historique** : **lecture synchronisée façon paroles** (clic pour naviguer, double-clic pour lire, défilement intelligent), forme d’onde alignée, **suppression par lot** et dossiers `Settings/` et `Meetings/` séparés. Le compte rendu optionnel utilise uniquement la transcription brute.
@@ -94,11 +94,11 @@ Importez un fichier audio ou vidéo ou réécoutez vos réunions depuis l’**Hi
 
 ## 🚀 Démarrage rapide
 
-Nécessite un Mac **Apple Silicon** sous **macOS 26.4+**.
+Nécessite un Mac **Apple Silicon** sous **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` et la traduction hors ligne Apple nécessitent macOS 26.0+, avec stratégie basse latence sous macOS 26.4+ ; macOS 15 prend entièrement en charge Nemotron Core ML, MLX, Whisper, ASR cloud, Google / DeepL / Ollama / Google Live Translate, WebRTC AEC3 et le mode discret.)*
 
 ### Option 1 · Télécharger l’application prête à l’emploi (sans Xcode)
 
-1. Téléchargez `Meeting-Me-v1.6-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Téléchargez `Meeting-Me-v1.7-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Ouvrez le DMG et glissez `Meeting Me.app` dans `Applications`.
 3. Cette version gratuite utilise une signature ad-hoc (sans notarisation Apple payante). Si macOS bloque le premier lancement, exécutez une fois dans le Terminal :
 

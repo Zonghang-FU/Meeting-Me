@@ -51,8 +51,119 @@ struct SonioxText {
         return changes
     }
 }
+struct DeepgramText {
+    var stable = "", start: Double?
+    private(set) var committedEnd = 0.0
+
+    private static func join(_ lhs: String, _ rhs: String) -> String {
+        let a = lhs.clean, b = rhs.clean
+        if a.isEmpty { return b }
+        if b.isEmpty { return a }
+        if let last = a.last, let first = b.first,
+            (last.isASCII && last.isLetter || last.isNumber || ",.;:!?".contains(last)),
+            (first.isASCII && first.isLetter || first.isNumber)
+        {
+            return a + " " + b
+        }
+        return a + b
+    }
+
+    mutating func receive(_ packet: JSON, finished: Bool) -> [(String, Double, Bool)] {
+        var changes = [(String, Double, Bool)]()
+        func commit() {
+            if !stable.clean.isEmpty { changes.append((stable.clean, start ?? 0, true)) }
+            stable = ""; start = nil
+        }
+        if finished {
+            commit()
+            return changes
+        }
+        guard packet["type"] as? String == "Results" else { return changes }
+        let transcript = (((packet["channel"] as? JSON)?["alternatives"] as? [JSON])?.first)?["transcript"] as? String ?? ""
+        let trimmed = transcript.clean
+        let segStart = (packet["start"] as? NSNumber)?.doubleValue ?? 0
+        let duration = (packet["duration"] as? NSNumber)?.doubleValue ?? 0
+        let isFinal = packet["is_final"] as? Bool == true
+        let speechFinal = packet["speech_final"] as? Bool == true
+
+        if !trimmed.isEmpty && start == nil { start = segStart }
+        if isFinal {
+            if duration > 0 { committedEnd = max(committedEnd, segStart + duration) }
+            if !trimmed.isEmpty { stable = Self.join(stable, trimmed) }
+            if speechFinal || stable.count > 180 || ".!?。！？".contains(where: stable.hasSuffixCharacter) {
+                commit()
+            } else if !stable.isEmpty {
+                changes.append((stable, start ?? segStart, false))
+            }
+        } else if !trimmed.isEmpty {
+            let preview = Self.join(stable, trimmed)
+            changes.append((preview, start ?? segStart, false))
+        }
+        return changes
+    }
+}
 private extension String { func hasSuffixCharacter(_ c: Character) -> Bool { clean.last == c } }
 enum Sockets {
+    static func deepgramURL(_ s: Settings, _ lang: String) -> String {
+        var c = URLComponents(string: "wss://api.deepgram.com/v1/listen")!
+        let model = s.deepgramModel.clean.isEmpty ? "nova-3" : s.deepgramModel.clean
+        c.queryItems = [
+            URLQueryItem(name: "model", value: model),
+            URLQueryItem(name: "encoding", value: "linear16"),
+            URLQueryItem(name: "sample_rate", value: "16000"),
+            URLQueryItem(name: "channels", value: "1"),
+            URLQueryItem(name: "interim_results", value: "true"),
+            URLQueryItem(name: "smart_format", value: "true"),
+            URLQueryItem(name: "punctuate", value: "true"),
+            URLQueryItem(name: "endpointing", value: "300"),
+            URLQueryItem(name: "language", value: lang == "auto" ? "multi" : lang),
+        ]
+        return c.url!.absoluteString
+    }
+    static func deepgram(
+        _ frames: AsyncStream<Frame>, _ s: Settings, _ lang: String, _ emit: @escaping Emit,
+        _ committed: @escaping @MainActor (Double) -> Void
+    ) async throws {
+        let key = try Vault.require("Deepgram")
+        let req = try HTTP.request(deepgramURL(s, lang), headers: ["Authorization": "Token " + key], timeout: 8)
+        let socket = HTTP.session.webSocketTask(with: req)
+        socket.resume()
+        defer { socket.cancel(with: .normalClosure, reason: nil) }
+        let sender = Task {
+            do {
+                for await frame in frames { try await socket.send(.data(frame.data)) }
+                try await socket.post(["type": "CloseStream"])
+                try await Task.sleep(for: .seconds(3))
+                socket.cancel(with: .normalClosure, reason: nil)
+            } catch { socket.cancel() }
+        }
+        defer { sender.cancel() }
+        var parser = DeepgramText()
+        try await withTaskCancellationHandler {
+            while !Task.isCancelled {
+                let packet: JSON
+                do { packet = try await socket.nextJSON() } catch {
+                    if socket.closeCode == .normalClosure {
+                        for (text, time, final) in parser.receive([:], finished: true) {
+                            await emit(text, time, final)
+                        }
+                        return
+                    }
+                    throw error
+                }
+                if packet["type"] as? String == "Error" {
+                    let msg = packet["description"] as? String ?? packet["message"] as? String ?? "Deepgram error"
+                    throw Failure(msg)
+                }
+                for (text, time, final) in parser.receive(packet, finished: false) {
+                    await emit(text, time, final)
+                }
+                await committed(parser.committedEnd)
+            }
+        } onCancel: {
+            socket.cancel()
+        }
+    }
     static func soniox(
         _ frames: AsyncStream<Frame>, _ s: Settings, _ lang: String, _ emit: @escaping Emit,
         _ committed: @escaping @MainActor (Double) -> Void
