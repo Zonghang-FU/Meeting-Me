@@ -58,9 +58,17 @@ enum Page: Hashable { case home, documents, settings, history }
                 windows?.updateLanguage()
             }
             if settings.mode != oldValue.mode || settings.showMic != oldValue.showMic { sourceCache = nil }
+            if settings.translationLineBreaks != oldValue.translationLineBreaks { targetCache = nil }
             if settings.stealth != oldValue.stealth { windows?.privacy() }
             if settings.asr == .nemo && oldValue.asr != .nemo { preparation.prepare() }
             if settings.asr != oldValue.asr { prepareMLX() }
+            if settings.translator != oldValue.translator
+                || settings.micTranslator != oldValue.micTranslator
+                || settings.translateMic != oldValue.translateMic
+                || settings.mode != oldValue.mode
+            {
+                prepareHyMT()
+            }
             if settings.bindings != oldValue.bindings || settings.hotkeys != oldValue.hotkeys
                 || settings.shortcutStyle != oldValue.shortcutStyle
                 || settings.hideKey != oldValue.hideKey || settings.hideModifiers != oldValue.hideModifiers
@@ -69,6 +77,8 @@ enum Page: Hashable { case home, documents, settings, history }
             }
             if settings.minimumPanelWidth != oldValue.minimumPanelWidth || settings.lines != oldValue.lines
                 || settings.translatedLines != oldValue.translatedLines
+                || settings.subtitleLines != oldValue.subtitleLines
+                || settings.subtitleTranslatedLines != oldValue.subtitleTranslatedLines
                 || settings.fontSize != oldValue.fontSize
                 || settings.subtitleFontSize != oldValue.subtitleFontSize
                 || settings.windowTranslation != oldValue.windowTranslation
@@ -80,7 +90,10 @@ enum Page: Hashable { case home, documents, settings, history }
                 windows?.updateIcon()
             }
             if settings.subtitles != oldValue.subtitles && recording {
-                windows?.switchOverlay()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.recording else { return }
+                    self.windows?.switchOverlay()
+                }
             }
             if (settings.translationVisible != oldValue.translationVisible
                 || settings.translator != oldValue.translator
@@ -142,7 +155,93 @@ enum Page: Hashable { case home, documents, settings, history }
     @Published private(set) var managingModel: LocalModel?
     @Published private(set) var modelStage = ""
     @Published private(set) var modelMessage = ""
+    @Published private(set) var managingHyMT = false
+    @Published private(set) var hyMTProgress: Double?
+    @Published private(set) var hyMTStage = ""
+    @Published private(set) var hyMTMessage = ""
+    @Published private(set) var hyMTStatus = ""
+    @Published private(set) var hyMTInstalled = HyMTLocal.ready
+    private var hyMTDownloadTask: Task<Void, Never>?
+    private var hyMTPrepareID = UUID()
+    var managingAnyModel: Bool { managingModel != nil || managingHyMT }
     var lang: AppLanguage { settings.resolvedLanguage }
+    var usesHyMTTranslator: Bool {
+        settings.translator == .hyMT
+            || (settings.translator == .live && (settings.translateMic || settings.mode == .room)
+                && settings.micTranslator == .hyMT)
+    }
+    func refreshHyMTState() {
+        hyMTInstalled = HyMTLocal.ready
+    }
+    func cancelHyMTDownload() {
+        hyMTDownloadTask?.cancel()
+        hyMTDownloadTask = nil
+    }
+    func manageHyMT(remove: Bool) {
+        guard !active, !changing, !importing, !managingAnyModel else { return }
+        managingHyMT = true
+        hyMTMessage = ""
+        hyMTProgress = remove ? nil : 0
+        hyMTStage = remove
+            ? tr("正在移到废纸篓…", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
+            : tr("正在准备下载 Hy-MT3 1.8B…", en: "Preparing Hy-MT3 1.8B download...", fr: "Préparation du téléchargement Hy-MT3 1.8B…", es: "Preparando descarga de Hy-MT3 1.8B…", in: lang)
+        let currentLang = lang
+        hyMTDownloadTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.managingHyMT = false
+                self.hyMTProgress = nil
+                self.hyMTStage = ""
+                self.hyMTDownloadTask = nil
+                self.refreshHyMTState()
+            }
+            do {
+                if remove {
+                    try await LocalServerHost.shared.removeTranslationModel(HyMTLocal.spec)
+                    self.hyMTStatus = ""
+                    self.hyMTMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: currentLang)
+                } else {
+                    try await LocalServerHost.shared.downloadTranslationModel(HyMTLocal.spec) { [weak self] frac, msg in
+                        Task { @MainActor in
+                            self?.hyMTProgress = frac
+                            self?.hyMTStage = msg
+                        }
+                    }
+                    self.refreshHyMTState()
+                    self.hyMTMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: currentLang)
+                    if self.usesHyMTTranslator { self.prepareHyMT() }
+                }
+            } catch is CancellationError {
+                self.hyMTMessage = tr("已取消下载", en: "Download cancelled", fr: "Téléchargement annulé", es: "Descarga cancelada", in: currentLang)
+            } catch {
+                self.hyMTMessage = error.localizedDescription
+            }
+        }
+    }
+    func prepareHyMT() {
+        let token = UUID()
+        hyMTPrepareID = token
+        hyMTStatus = ""
+        refreshHyMTState()
+        guard usesHyMTTranslator, HyMTLocal.ready else {
+            if !usesHyMTTranslator {
+                Task { await LocalServerHost.shared.stop(.translation) }
+            }
+            return
+        }
+        hyMTStatus = tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + Translator.hyMT.title(in: lang)
+        Task { [weak self] in
+            guard let self, self.hyMTPrepareID == token else { return }
+            defer { if self.hyMTPrepareID == token { self.hyMTStatus = "" } }
+            do {
+                try await HyMTLocal.warm()
+            } catch {
+                if self.hyMTPrepareID == token {
+                    self.warn(tr("Hy-MT3 1.8B 加载失败 · ", en: "Hy-MT3 1.8B load failed · ", fr: "Échec du chargement Hy-MT3 1.8B · ", es: "Error al cargar Hy-MT3 1.8B · ", in: self.lang) + error.localizedDescription)
+                }
+            }
+        }
+    }
     func manage(_ model: LocalModel, remove: Bool) {
         guard !active, !changing, !importing, managingModel == nil else { return }
         managingModel = model
@@ -308,17 +407,19 @@ enum Page: Hashable { case home, documents, settings, history }
     private var sourceCache: String?, targetCache: String?
     var sourceText: String {
         if let sourceCache { return sourceCache }
-        let text = visibleLines.map { SpeakerLabel.display($0.speaker) + "  " + $0.text }
+        let text = visibleLines.map(\.text)
             .joined(separator: "\n")
         sourceCache = text
         return text
     }
     var targetText: String {
         if let targetCache { return targetCache }
-        let micPrefix = tr("麦克风  ", en: "Mic  ", fr: "Micro  ", es: "Mic  ", in: lang)
-        let text = ordered(translations + Array(translating.values)).map {
-            (L10n.isMicTranslationSpeaker($0.speaker) ? micPrefix : "") + $0.text
-        }.joined(separator: "\n")
+        let items = ordered(translations + Array(translating.values)).map { line in
+            settings.translationLineBreaks
+                ? line.text
+                : line.text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ").clean
+        }.filter { !$0.isEmpty }
+        let text = items.joined(separator: settings.translationLineBreaks ? "\n" : "    ")
         targetCache = text
         return text
     }
@@ -357,6 +458,7 @@ enum Page: Hashable { case home, documents, settings, history }
         }
         if settings.asr == .nemo { preparation.prepare() }
         if settings.asr.localModel != nil { prepareMLX() }
+        if usesHyMTTranslator && HyMTLocal.ready { prepareHyMT() }
         if let d = try? Store.load(Meeting.self, Store.draft) { draft = d }
         refresh()
     }
@@ -368,18 +470,24 @@ enum Page: Hashable { case home, documents, settings, history }
             if next.translator == .off {
                 if SystemCapabilities.supportsHeadlessAppleTranslation {
                     next.translator = .apple
+                } else if HyMTLocal.ready {
+                    next.translator = .hyMT
                 } else {
                     flash(tr(
-                        "请先在「设置 → 翻译」中选择翻译方式（Google / DeepL / Ollama）。",
-                        en: "Choose a translation engine (Google, DeepL, or Ollama) in Settings → Translate first.",
-                        fr: "Choisis d'abord un moteur de traduction (Google, DeepL ou Ollama) dans Réglages → Traduire.",
-                        es: "Elige primero un motor de traducción (Google, DeepL u Ollama) en Ajustes → Traducir.",
+                        "请先在「设置 → 翻译」中选择翻译方式（Hy-MT3 1.8B / Google / DeepL / Ollama）。",
+                        en: "Choose a translation engine (Hy-MT3 1.8B, Google, DeepL, or Ollama) in Settings → Translate first.",
+                        fr: "Choisis d'abord un moteur de traduction (Hy-MT3 1.8B, Google, DeepL ou Ollama) dans Réglages → Traduire.",
+                        es: "Elige primero un motor de traducción (Hy-MT3 1.8B, Google, DeepL u Ollama) en Ajustes → Traducir.",
                         in: lang))
                     return
                 }
             }
             next.windowTranslation = true
-            if next.translatedLines == 0 { next.translatedLines = 2 }
+            if next.subtitles {
+                if next.subtitleTranslatedLines == 0 { next.subtitleTranslatedLines = 2 }
+            } else {
+                if next.translatedLines == 0 { next.translatedLines = 2 }
+            }
         }
         settings = next
     }
@@ -482,7 +590,7 @@ enum Page: Hashable { case home, documents, settings, history }
         persist { try Store.save(m) }
     }
     func start(test: Bool) async {
-        guard managingModel == nil else {
+        guard !managingAnyModel else {
             warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: lang))
             return
         }
@@ -520,6 +628,7 @@ enum Page: Hashable { case home, documents, settings, history }
             recording = true; windows?.registerShortcuts()
             if s.asr == .nemo { preparation.prepare() }
             if s.asr.localModel != nil { prepareMLX() }
+            if usesHyMTTranslator && HyMTLocal.ready { prepareHyMT() }
             await GoogleAuth.shared.reset()
             configureTranslation(resuming: false)
         } else {
@@ -782,7 +891,7 @@ enum Page: Hashable { case home, documents, settings, history }
         for src in settings.mode.sources {
             guard let options = settings.translation(for: src) else { continue }
             let useLocalStitch = (settings.asr.isLocal || settings.asr == .whisper)
-                && (options.translator == .apple || options.translator == .ollama)
+                && options.translator.isLocalEngine
             captions[src] = Captions(
                 options,
                 output: { [weak self] text, time, final in

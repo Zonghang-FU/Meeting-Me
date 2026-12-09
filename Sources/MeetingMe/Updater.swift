@@ -36,7 +36,7 @@ enum UpdateState: Equatable {
     private var activeTask: Task<Void, Never>?
 
     var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.2"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1"
     }
 
     var isBusy: Bool {
@@ -188,7 +188,7 @@ enum UpdateState: Equatable {
     func installUpdate(_ release: GitHubReleaseInfo, session: Session) {
         guard !isBusy else { return }
         let l = session.lang
-        if session.recording || session.importing || session.changing || session.managingModel != nil || session.rag.isBusy {
+        if session.recording || session.importing || session.changing || session.managingAnyModel || session.rag.isBusy {
             state = .failed(tr(
                 "请先结束当前会议或等待任务完成后再更新。",
                 en: "Please finish the current meeting or active download/indexing before updating.",

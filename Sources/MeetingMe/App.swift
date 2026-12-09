@@ -238,10 +238,32 @@ final class FloatingPanel: NSPanel {
     private func invalidateReveal() {
         temporary?.cancel(); temporary = nil; displayEpoch = UUID()
     }
+    private func targetVisibleFrame(for window: NSWindow, preferredScreen: NSScreen? = nil) -> NSRect? {
+        if let screen = window.screen, window.frame.intersects(screen.visibleFrame) {
+            return screen.visibleFrame
+        }
+        if let matching = NSScreen.screens.first(where: { window.frame.intersects($0.visibleFrame) }) {
+            return matching.visibleFrame
+        }
+        return (preferredScreen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+    }
+    private func clampWindowOnScreen(_ window: NSWindow, minWidth: CGFloat? = nil, preferredScreen: NSScreen? = nil) {
+        guard let visible = targetVisibleFrame(for: window, preferredScreen: preferredScreen) else { return }
+        let clamped = CaptionMetrics.clampedFrame(
+            window.frame,
+            targetHeight: nil,
+            minWidth: minWidth ?? max(330, window.minSize.width),
+            visibleFrame: visible)
+        if clamped != window.frame {
+            window.setFrame(clamped, display: true)
+        }
+    }
     @objc func showMain() {
         closePanelMenu()
         invalidateReveal(); hidden = false
         if !session.recording { panel.orderOut(nil); subtitles.orderOut(nil) }
+        if main.isMiniaturized { main.deminiaturize(nil) }
+        clampWindowOnScreen(main, minWidth: main.minSize.width, preferredScreen: main.screen ?? NSScreen.main)
         protect(); main.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); protect()
     }
     func finishedMeeting(autoStopped: Bool = false) {
@@ -259,13 +281,25 @@ final class FloatingPanel: NSPanel {
         closePanelMenu()
         guard session.recording else { showMain(); return }
         invalidateReveal(); hidden = false
-        main.orderOut(nil); panel.orderOut(nil); subtitles.orderOut(nil)
-        sizePanels(); protect(); current.orderFrontRegardless(); protect()
+        let target = current
+        let other: FloatingPanel = session.settings.subtitles ? panel : subtitles
+        let preferredScreen = (other.isVisible ? other.screen : nil) ?? target.screen ?? main.screen ?? NSScreen.main
+        sizePanels(preferredScreen: preferredScreen)
+        clampWindowOnScreen(target, minWidth: target.minSize.width, preferredScreen: preferredScreen)
+        protect()
+        target.level = .floating
+        target.orderFrontRegardless()
+        protect()
+        other.orderOut(nil)
+        main.orderOut(nil)
     }
     func switchOverlay() {
         closePanelMenu()
-        panel.orderOut(nil); subtitles.orderOut(nil)
-        guard !hidden, temporary == nil, selection.isEmpty else { return }
+        guard session.recording else { return }
+        guard !hidden, temporary == nil, selection.isEmpty else {
+            panel.orderOut(nil); subtitles.orderOut(nil)
+            return
+        }
         showOverlay()
     }
     @objc func toggleHidden() {
@@ -312,22 +346,30 @@ final class FloatingPanel: NSPanel {
             es: "Protección de ventana reaplicada. Verifica desde el lado receptor.",
             in: session.lang))
     }
-    func sizePanels() {
+    func sizePanels(preferredScreen: NSScreen? = nil) {
         guard let panel, let subtitles else { return }
         let banners = CGFloat((session.offerMicSwitch ? 37 : 0) + (session.autoStopRemaining != nil ? 37 : 0))
         let panelH = CaptionMetrics.height(session.settings, subtitles: false) + banners
         let subtitleH = CaptionMetrics.height(session.settings, subtitles: true) + banners
         func resize(_ w: NSWindow, _ height: CGFloat, _ minWidth: CGFloat, _ fixed: Bool, minBody: CGFloat) {
-            let top = w.frame.maxY
             w.minSize = NSSize(width: minWidth, height: 1)
             w.maxSize = NSSize(width: 10000, height: 10000)
-            var frame = w.frame
-            frame.size.width = max(minWidth, frame.width)
-            frame.size.height = height
-            frame.origin.y = top - height
+            let frame: NSRect
+            if let visible = targetVisibleFrame(for: w, preferredScreen: preferredScreen) {
+                frame = CaptionMetrics.clampedFrame(
+                    w.frame, targetHeight: height, minWidth: minWidth, visibleFrame: visible)
+            } else {
+                var fallback = w.frame
+                let top = fallback.maxY
+                fallback.size.width = max(minWidth, fallback.width)
+                fallback.size.height = height
+                fallback.origin.y = top - height
+                frame = fallback
+            }
             w.setFrame(frame, display: true)
-            w.minSize = NSSize(width: minWidth, height: fixed ? height : min(height, minBody))
-            if fixed { w.maxSize = NSSize(width: 10000, height: height) }
+            let finalH = frame.height
+            w.minSize = NSSize(width: minWidth, height: fixed ? finalH : min(finalH, minBody))
+            if fixed { w.maxSize = NSSize(width: 10000, height: finalH) }
         }
         let collapse = session.collapsed
         if !wasCollapsed { expandedHeight = panel.frame.height }
@@ -447,7 +489,18 @@ final class FloatingPanel: NSPanel {
     }
     @objc func exitPassThrough() { setPassThrough(false) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if session.recording { showOverlay() } else { showMain() }; return true
+        if session.recording {
+            showOverlay()
+            if !session.passThrough {
+                protect()
+                current.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                protect()
+            }
+        } else {
+            showMain()
+        }
+        return true
     }
     func windowDidResignKey(_ notification: Notification) {
         if notification.object as? NSWindow === main { keys.cancel(session) }
@@ -462,13 +515,13 @@ final class FloatingPanel: NSPanel {
         // quits the app completely so nothing lingers in the background.
         if notification.object as? NSWindow === main,
             !session.recording, !session.changing, !session.importing,
-            session.managingModel == nil, !session.rag.isBusy, !session.updater.isBusy, !hidden
+            !session.managingAnyModel, !session.rag.isBusy, !session.updater.isBusy, !hidden
         {
             NSApp.terminate(nil)
         }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if session.changing || session.importing || session.managingModel != nil {
+        if session.changing || session.importing || session.managingAnyModel {
             session.warn(tr(
                 "请等待保存完成或取消导入后再退出。",
                 en: "Please wait for saving to finish or cancel the import before quitting.",
@@ -1010,6 +1063,8 @@ final class FloatingPanel: NSPanel {
             s.windowTranslation = true
             s.translatedLines = 2
             s.lines = 2
+            s.subtitleLines = 2
+            s.subtitleTranslatedLines = 2
             s.fontSize = 15
             s.subtitleFontSize = 19
             s.light = false

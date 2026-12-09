@@ -130,7 +130,7 @@ struct Preferences: View {
                     }
                     UpdateSettingsSection(s: s)
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.2"
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1"
                         LabeledContent("Meeting Me", value: "v\(version)")
                         Text("Zonghang FU   ·   Made with love in Paris")
                             .font(.caption)
@@ -568,6 +568,93 @@ struct MLXControls: View {
         if !s.mlxStatus.isEmpty { Text(s.mlxStatus) }
     }
 }
+struct HyMTControls: View {
+    @ObservedObject var s: Session
+    @State private var confirming = false
+    var body: some View {
+        let l = s.lang
+        let spec = HyMTLocal.spec
+        let modelExists = HyMTLocal.isModelFileInstalled
+        let ready = s.hyMTInstalled && HyMTLocal.ready
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spec.displayName)
+                Text(tr(
+                    "本地 Metal GPU 推理 · 支持 102 语种",
+                    en: "Local Metal GPU · 102 languages",
+                    fr: "GPU Metal local · 102 langues",
+                    es: "GPU Metal local · 102 idiomas",
+                    in: l))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(ByteCountFormatter.string(fromByteCount: spec.expectedBytes, countStyle: .file))
+                .foregroundStyle(.secondary)
+            if ready {
+                Text(tr("已安装", en: "Installed", fr: "Installé", es: "Instalado", in: l))
+                Button(tr("删除模型", en: "Remove", fr: "Supprimer", es: "Eliminar", in: l)) { confirming = true }
+            } else {
+                Button(
+                    modelExists
+                        ? tr("补全运行时", en: "Install Runtime", fr: "Installer moteur", es: "Instalar motor", in: l)
+                        : tr("下载模型", en: "Download", fr: "Télécharger", es: "Descargar", in: l)
+                ) { s.manageHyMT(remove: false) }
+                if modelExists {
+                    Button(tr("删除模型", en: "Remove", fr: "Supprimer", es: "Eliminar", in: l)) { confirming = true }
+                }
+            }
+            if modelExists {
+                Button(tr("目录", en: "Folder", fr: "Dossier", es: "Carpeta", in: l)) {
+                    try? Store.prepare(HyMTLocal.modelsRoot)
+                    NSWorkspace.shared.open(HyMTLocal.modelsRoot)
+                }.controlSize(.small)
+            }
+        }
+        .disabled(s.managingAnyModel || s.active)
+        .onAppear { s.refreshHyMTState() }
+        .alert(
+            tr(
+                "将 \(spec.displayName) 移到废纸篓？",
+                en: "Move \(spec.displayName) to Trash?",
+                fr: "Placer \(spec.displayName) dans la Corbeille ?",
+                es: "¿Mover \(spec.displayName) a la Papelera?",
+                in: l),
+            isPresented: $confirming
+        ) {
+            Button(tr("删除", en: "Remove", fr: "Supprimer", es: "Eliminar", in: l), role: .destructive) { s.manageHyMT(remove: true) }
+            Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l), role: .cancel) {}
+        }
+        if s.managingHyMT {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(s.hyMTStage.isEmpty ? tr("正在准备下载…", en: "Preparing download...", fr: "Préparation…", es: "Preparando…", in: l) : s.hyMTStage)
+                        .font(.caption).lineLimit(2)
+                    Spacer()
+                    if let frac = s.hyMTProgress, frac > 0 {
+                        Text("\(Int(min(100, frac * 100)))%")
+                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l)) { s.cancelHyMTDownload() }
+                        .controlSize(.small)
+                }
+                if let frac = s.hyMTProgress, frac > 0 {
+                    ProgressView(value: min(1.0, frac)).tint(.jade)
+                } else {
+                    ProgressView().progressViewStyle(.linear).tint(.jade)
+                }
+            }
+            .padding(10)
+            .background(Color.jade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+        if !s.hyMTMessage.isEmpty {
+            Text(s.hyMTMessage).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        if !s.hyMTStatus.isEmpty {
+            Text(s.hyMTStatus).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
 struct TranslationSettings: View {
     @ObservedObject var s: Session
     @State private var languages = [String]()
@@ -575,6 +662,7 @@ struct TranslationSettings: View {
     @State private var status = ""
     @State private var models = [String]()
     @State private var download: TranslationSession.Configuration?
+    @State private var fallbackDownloadSource = "en"
     @State private var promptDraft = ""
     func refresh() async {
         let list = await Offline.languages(s.settings.target)
@@ -593,10 +681,12 @@ struct TranslationSettings: View {
                         ForEach(Translator.availableMicChoices, id: \.self) { Text($0.title(in: l)).tag($0) }
                     }
                 }
-                Picker(tr("原文语言", en: "Source Language", fr: "Langue source", es: "Idioma de origen", in: l), selection: $s.settings.source) {
-                    Text(tr("自动识别", en: "Auto-Detect", fr: "Automatique", es: "Automático", in: l)).tag("auto")
-                    ForEach(Array(Set(languages + ["en", "fr", "es", "zh-Hans"])).sorted(), id: \.self) {
-                        Text(L10n.languageName($0, in: l))
+                if s.settings.translator.usesSourceLanguage {
+                    Picker(tr("原文语言", en: "Source Language", fr: "Langue source", es: "Idioma de origen", in: l), selection: $s.settings.source) {
+                        Text(tr("自动识别", en: "Auto-Detect", fr: "Automatique", es: "Automático", in: l)).tag("auto")
+                        ForEach(Array(Set(languages + ["en", "fr", "es", "zh-Hans"])).sorted(), id: \.self) {
+                            Text(L10n.languageName($0, in: l))
+                        }
                     }
                 }
                 Picker(tr("译文语言", en: "Target Language", fr: "Langue cible", es: "Idioma de destino", in: l), selection: $s.settings.target) {
@@ -604,9 +694,9 @@ struct TranslationSettings: View {
                         Text(L10n.languageName($0, in: l))
                     }
                 }
-                if s.settings.translator == .apple || s.settings.translator == .ollama
+                if s.settings.translator.isLocalEngine
                     || (s.settings.translator == .live && (s.settings.translateMic || s.settings.mode == .room)
-                        && (s.settings.micTranslator == .apple || s.settings.micTranslator == .ollama))
+                        && s.settings.micTranslator.isLocalEngine)
                 {
                     Stepper(
                         tr(
@@ -623,6 +713,9 @@ struct TranslationSettings: View {
                         es: "Si la transcripción local supera este límite sin punto, corta en una coma/punto y coma (, ， ; ；) y conserva el final para unirlo con el siguiente fragmento (recomendado: 260–300).",
                         in: l))
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if s.usesHyMTTranslator {
+                    HyMTControls(s: s)
                 }
                 if s.settings.translator == .live {
                     Accounts(s: s)
@@ -678,6 +771,11 @@ struct TranslationSettings: View {
                     }
                 }
             }
+            if !s.usesHyMTTranslator {
+                Section(tr("本地翻译模型", en: "Local Translation Model", fr: "Modèle de traduction local", es: "Modelo de traducción local", in: l)) {
+                    HyMTControls(s: s)
+                }
+            }
             Section(tr("Apple 离线备用", en: "Apple Offline Fallback", fr: "Secours hors ligne Apple", es: "Respaldo sin conexión de Apple", in: l)) {
                 if SystemCapabilities.supportsHeadlessAppleTranslation {
                     Text(tr(
@@ -690,33 +788,43 @@ struct TranslationSettings: View {
                         installed.isEmpty
                             ? tr("未检测到可用语言对", en: "No installed language pairs found", fr: "Aucune paire de langues installée", es: "No se encontraron pares instalados", in: l)
                             : installed.sorted().map { L10n.languageName($0, in: l) }.joined(separator: tr("、", en: ", ", fr: ", ", es: ", ", in: l)))
+                    let pairSource = s.settings.translator.usesSourceLanguage ? s.settings.source : fallbackDownloadSource
+                    if !s.settings.translator.usesSourceLanguage {
+                        Picker(tr("下载语言包原文", en: "Pack Source Language", fr: "Langue source du pack", es: "Idioma origen del paquete", in: l), selection: $fallbackDownloadSource) {
+                            ForEach(Array(Set(languages + ["en", "fr", "es", "zh-Hans"])).sorted(), id: \.self) {
+                                Text(L10n.languageName($0, in: l))
+                            }
+                        }
+                    }
                     HStack {
                         Button(tr("下载所选语言对", en: "Download Language Pair", fr: "Télécharger la paire", es: "Descargar par de idiomas", in: l)) {
                             if #available(macOS 26.4, *) {
                                 download = .init(
-                                    source: .init(identifier: s.settings.source),
+                                    source: .init(identifier: pairSource),
                                     target: .init(identifier: s.settings.target), preferredStrategy: .lowLatency)
                             } else {
                                 download = .init(
-                                    source: .init(identifier: s.settings.source),
+                                    source: .init(identifier: pairSource),
                                     target: .init(identifier: s.settings.target))
                             }
                             download?.invalidate()
-                        }.disabled(s.settings.source == "auto" || s.settings.source == s.settings.target)
+                        }.disabled(pairSource == "auto" || pairSource == s.settings.target)
                         Button(tr("刷新", en: "Refresh", fr: "Actualiser", es: "Actualizar", in: l)) { Task { await refresh() } }
                     }
-                    Text(tr(
-                        "下载时先指定原文语言，完成后可切回自动识别。",
-                        en: "Pick a specific source language to download; you can switch back to Auto-Detect afterward.",
-                        fr: "Choisis d'abord une langue source pour télécharger, puis repasse en Automatique.",
-                        es: "Elige primero un idioma de origen para descargar; luego puedes volver a Automático.",
-                        in: l)).font(.caption)
+                    if s.settings.translator.usesSourceLanguage {
+                        Text(tr(
+                            "下载时先指定原文语言，完成后可切回自动识别。",
+                            en: "Pick a specific source language to download; you can switch back to Auto-Detect afterward.",
+                            fr: "Choisis d'abord une langue source pour télécharger, puis repasse en Automatique.",
+                            es: "Elige primero un idioma de origen para descargar; luego puedes volver a Automático.",
+                            in: l)).font(.caption)
+                    }
                 } else {
                     Text(tr(
-                        "Apple 离线翻译需要 macOS 26 及以上版本。在 macOS 15 上可使用 Google Live Translate、Google 翻译、DeepL 或本地 Ollama 翻译。",
-                        en: "Apple offline translation requires macOS 26 or later. On macOS 15, use Google Live Translate, Google Translate, DeepL, or local Ollama.",
-                        fr: "La traduction hors ligne Apple nécessite macOS 26 ou ultérieur. Sous macOS 15, utilise Google Live Translate, Google Traduction, DeepL ou Ollama en local.",
-                        es: "La traducción sin conexión de Apple requiere macOS 26 o posterior. En macOS 15, usa Google Live Translate, Google Traductor, DeepL u Ollama local.",
+                        "Apple 离线翻译需要 macOS 26 及以上版本。在 macOS 15 上可使用 Hy-MT3 1.8B、Google Live Translate、Google 翻译、DeepL 或本地 Ollama 翻译。",
+                        en: "Apple offline translation requires macOS 26 or later. On macOS 15, use Hy-MT3 1.8B, Google Live Translate, Google Translate, DeepL, or local Ollama.",
+                        fr: "La traduction hors ligne Apple nécessite macOS 26 ou ultérieur. Sous macOS 15, utilise Hy-MT3 1.8B, Google Live Translate, Google Traduction, DeepL ou Ollama en local.",
+                        es: "La traducción sin conexión de Apple requiere macOS 26 o posterior. En macOS 15, usa Hy-MT3 1.8B, Google Live Translate, Google Traductor, DeepL u Ollama local.",
                         in: l)).font(.caption).foregroundStyle(.secondary)
                 }
                 if !status.isEmpty { Text(status) }
@@ -843,8 +951,11 @@ struct AppearanceSettings: View {
     @ObservedObject var s: Session
     var body: some View {
         let l = s.lang
-        Section(tr("会议小窗", en: "Floating Panel", fr: "Fenêtre flottante", es: "Panel flotante", in: l)) {
-            PanelControls(s: s)
+        Section(tr("通用悬浮显示", en: "Shared Floating Display", fr: "Affichage flottant commun", es: "Pantalla flotante común", in: l)) {
+            PanelSharedControls(s: s)
+        }
+        Section(tr("会议模式", en: "Meeting Mode", fr: "Mode réunion", es: "Modo reunión", in: l)) {
+            PanelModeControls(s: s, scope: .meeting)
             Stepper(
                 tr(
                     "小窗最窄 \(s.settings.minimumPanelWidth) 点",
@@ -853,6 +964,9 @@ struct AppearanceSettings: View {
                     es: "Ancho mínimo \(s.settings.minimumPanelWidth) pt",
                     in: l),
                 value: $s.settings.minimumPanelWidth, in: 620...1000, step: 20)
+        }
+        Section(tr("字幕模式", en: "Captions Mode", fr: "Mode sous-titres", es: "Modo subtítulos", in: l)) {
+            PanelModeControls(s: s, scope: .subtitles)
         }
         Section(tr("截图发送范围", en: "Screenshot Capture", fr: "Capture d'écran", es: "Captura de pantalla", in: l)) {
             Picker(tr("显示器", en: "Display", fr: "Écran", es: "Pantalla", in: l), selection: $s.settings.display) {
@@ -1006,7 +1120,9 @@ struct Accounts: View {
         } catch { message = error.localizedDescription }
     }
 }
-struct PanelControls: View {
+enum PanelSettingsScope { case meeting, subtitles }
+
+struct PanelSharedControls: View {
     @ObservedObject var s: Session
     var body: some View {
         let l = s.lang
@@ -1016,6 +1132,16 @@ struct PanelControls: View {
             isOn: Binding(
                 get: { s.settings.translationVisible },
                 set: { if $0 != s.settings.translationVisible { s.toggleTranslation() } }))
+        Toggle(
+            tr("译文按句换行", en: "Line breaks in translation", fr: "Saut de ligne par phrase (traduction)", es: "Saltos de línea en la traducción", in: l),
+            isOn: $s.settings.translationLineBreaks)
+        Text(tr(
+            "关闭后译文连续排布，句间以空格分隔，在有限行数内浏览更多译文。",
+            en: "When off, translations flow continuously separated by spaces for faster reading in compact space.",
+            fr: "Désactivé : les traductions s'enchaînent séparées par des espaces pour lire plus vite.",
+            es: "Desactivado: las traducciones fluyen seguidas separadas por espacios para leer más rápido.",
+            in: l))
+            .font(.caption).foregroundStyle(.secondary)
         Picker(tr("主题", en: "Theme", fr: "Thème", es: "Tema", in: l), selection: $s.settings.light) {
             Text(tr("深色", en: "Dark", fr: "Sombre", es: "Oscuro", in: l)).tag(false)
             Text(tr("浅色", en: "Light", fr: "Clair", es: "Claro", in: l)).tag(true)
@@ -1024,9 +1150,32 @@ struct PanelControls: View {
         Slider(value: $s.settings.opacity, in: 0...1) {
             Text(tr("背景不透明度 \(Int(s.settings.opacity*100))%", en: "Background Opacity \(Int(s.settings.opacity*100))%", fr: "Opacité du fond \(Int(s.settings.opacity*100)) %", es: "Opacidad de fondo \(Int(s.settings.opacity*100)) %", in: l))
         }
-        Stepper(tr("会议模式字号 \(Int(s.settings.fontSize))", en: "Meeting Font Size \(Int(s.settings.fontSize))", fr: "Texte (réunion) \(Int(s.settings.fontSize))", es: "Fuente (reunión) \(Int(s.settings.fontSize))", in: l), value: $s.settings.fontSize, in: 12...24)
-        Stepper(tr("字幕模式字号 \(Int(s.settings.subtitleFontSize))", en: "Captions Font Size \(Int(s.settings.subtitleFontSize))", fr: "Texte (sous-titres) \(Int(s.settings.subtitleFontSize))", es: "Fuente (subtítulos) \(Int(s.settings.subtitleFontSize))", in: l), value: $s.settings.subtitleFontSize, in: 12...36)
-        Stepper(tr("转录显示 \(s.settings.lines) 行", en: "Transcript Lines \(s.settings.lines)", fr: "Lignes de transcription \(s.settings.lines)", es: "Líneas de transcripción \(s.settings.lines)", in: l), value: $s.settings.lines, in: 0...12)
-        Stepper(tr("译文显示 \(s.settings.translatedLines) 行", en: "Translation Lines \(s.settings.translatedLines)", fr: "Lignes de traduction \(s.settings.translatedLines)", es: "Líneas de traducción \(s.settings.translatedLines)", in: l), value: $s.settings.translatedLines, in: 0...12)
+    }
+}
+
+struct PanelModeControls: View {
+    @ObservedObject var s: Session
+    let scope: PanelSettingsScope
+    var body: some View {
+        let l = s.lang
+        if scope == .subtitles {
+            Stepper(tr("字幕字号 \(Int(s.settings.subtitleFontSize))", en: "Captions Font Size \(Int(s.settings.subtitleFontSize))", fr: "Taille (sous-titres) \(Int(s.settings.subtitleFontSize))", es: "Fuente (subtítulos) \(Int(s.settings.subtitleFontSize))", in: l), value: $s.settings.subtitleFontSize, in: 12...36)
+            Stepper(tr("转录显示 \(s.settings.subtitleLines) 行", en: "Transcript Lines \(s.settings.subtitleLines)", fr: "Lignes de transcription \(s.settings.subtitleLines)", es: "Líneas de transcripción \(s.settings.subtitleLines)", in: l), value: $s.settings.subtitleLines, in: 0...12)
+            Stepper(tr("译文显示 \(s.settings.subtitleTranslatedLines) 行", en: "Translation Lines \(s.settings.subtitleTranslatedLines)", fr: "Lignes de traduction \(s.settings.subtitleTranslatedLines)", es: "Líneas de traducción \(s.settings.subtitleTranslatedLines)", in: l), value: $s.settings.subtitleTranslatedLines, in: 0...12)
+        } else {
+            Stepper(tr("会议字号 \(Int(s.settings.fontSize))", en: "Meeting Font Size \(Int(s.settings.fontSize))", fr: "Taille (réunion) \(Int(s.settings.fontSize))", es: "Fuente (reunión) \(Int(s.settings.fontSize))", in: l), value: $s.settings.fontSize, in: 12...24)
+            Stepper(tr("转录显示 \(s.settings.lines) 行", en: "Transcript Lines \(s.settings.lines)", fr: "Lignes de transcription \(s.settings.lines)", es: "Líneas de transcripción \(s.settings.lines)", in: l), value: $s.settings.lines, in: 0...12)
+            Stepper(tr("译文显示 \(s.settings.translatedLines) 行", en: "Translation Lines \(s.settings.translatedLines)", fr: "Lignes de traduction \(s.settings.translatedLines)", es: "Líneas de traducción \(s.settings.translatedLines)", in: l), value: $s.settings.translatedLines, in: 0...12)
+        }
+    }
+}
+
+struct PanelControls: View {
+    @ObservedObject var s: Session
+    let scope: PanelSettingsScope
+    var body: some View {
+        PanelSharedControls(s: s)
+        Divider()
+        PanelModeControls(s: s, scope: scope)
     }
 }

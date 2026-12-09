@@ -98,7 +98,7 @@ enum AudioImport {
 @MainActor extension Session {
     func chooseImport() {
         let l = lang
-        guard managingModel == nil else {
+        guard !managingAnyModel else {
             warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: l))
             return
         }

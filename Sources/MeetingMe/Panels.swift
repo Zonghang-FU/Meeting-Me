@@ -4,9 +4,39 @@ enum CaptionMetrics {
     static func row(_ size: Double) -> CGFloat { ceil(size * 1.48) }
     static func height(_ s: Settings, subtitles: Bool = false) -> CGFloat {
         let fontSize = s.effectiveFontSize(subtitles: subtitles)
-        let source = row(fontSize) * CGFloat(s.lines)
-        let target = s.translationVisible ? row(fontSize) * CGFloat(s.translatedLines) : 0
+        let sourceLines = s.effectiveLines(subtitles: subtitles)
+        let targetLines = s.effectiveTranslatedLines(subtitles: subtitles)
+        let showTarget = s.windowTranslation && targetLines > 0 && s.translator != .off
+        let source = row(fontSize) * CGFloat(sourceLines)
+        let target = showTarget ? row(fontSize) * CGFloat(targetLines) : 0
         return source + target + (source > 0 && target > 0 ? 8 : 0)
+    }
+    /// Keeps a floating panel or window strictly inside the visible screen bounds
+    /// even when resized taller/wider or restored from a disconnected display.
+    static func clampedFrame(
+        _ frame: NSRect,
+        targetHeight: CGFloat? = nil,
+        minWidth: CGFloat = 330,
+        visibleFrame: NSRect
+    ) -> NSRect {
+        guard visibleFrame.width > 0, visibleFrame.height > 0 else { return frame }
+        let margin: CGFloat = 8
+        let maxW = max(minWidth, visibleFrame.width - margin * 2)
+        let maxH = max(80, visibleFrame.height - margin * 2)
+        let width = min(max(minWidth, frame.width), maxW)
+        let rawHeight = targetHeight ?? frame.height
+        let height = min(max(80, rawHeight), maxH)
+        if frame.intersects(visibleFrame) {
+            let anchoredY = targetHeight != nil ? (frame.maxY - height) : frame.origin.y
+            let x = min(max(visibleFrame.minX + margin, frame.origin.x), visibleFrame.maxX - width - margin)
+            let y = min(max(visibleFrame.minY + margin, anchoredY), visibleFrame.maxY - height - margin)
+            return NSRect(x: x, y: y, width: width, height: height)
+        }
+        return NSRect(
+            x: visibleFrame.midX - width / 2,
+            y: visibleFrame.midY - height / 2,
+            width: width,
+            height: height)
     }
 }
 
@@ -84,22 +114,25 @@ struct CaptionAreas: View {
     var body: some View {
         let l = s.lang
         let fontSize = s.settings.effectiveFontSize(subtitles: subtitles)
+        let sourceLines = s.settings.effectiveLines(subtitles: subtitles)
+        let targetLines = s.settings.effectiveTranslatedLines(subtitles: subtitles)
+        let showTarget = s.settings.windowTranslation && targetLines > 0 && s.settings.translator != .off
         VStack(spacing: 8) {
-            if s.settings.lines > 0 {
+            if sourceLines > 0 {
                 let text = s.sourceText
                 CaptionHistory(
                     content: text.isEmpty ? tr("正在听…", en: "Listening...", fr: "Écoute…", es: "Escuchando…", in: l) : text,
                     size: fontSize, light: s.settings.light
                 )
-                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(s.settings.lines))
+                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(sourceLines))
             }
-            if s.settings.translationVisible {
+            if showTarget {
                 let text = s.targetText
                 CaptionHistory(
                     content: text.isEmpty ? tr("等待译文…", en: "Waiting for translation...", fr: "En attente de traduction…", es: "Esperando traducción…", in: l) : text,
                     size: fontSize, light: s.settings.light
                 )
-                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(s.settings.translatedLines))
+                .frame(height: CaptionMetrics.row(fontSize) * CGFloat(targetLines))
             }
         }.frame(height: CaptionMetrics.height(s.settings, subtitles: subtitles))
     }
@@ -262,9 +295,14 @@ struct PanelMenu: View {
     @ObservedObject var s: Session
     var body: some View {
         let l = s.lang
+        let isSubtitles = s.settings.subtitles
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(tr("小窗设置", en: "Panel Settings", fr: "Réglages", es: "Ajustes del panel", in: l)).font(.headline)
+                Text(
+                    isSubtitles
+                        ? tr("字幕设置", en: "Captions Settings", fr: "Réglages sous-titres", es: "Ajustes de subtítulos", in: l)
+                        : tr("会议小窗设置", en: "Meeting Panel Settings", fr: "Réglages réunion", es: "Ajustes de reunión", in: l)
+                ).font(.headline)
                 Spacer()
                 Button(tr("主窗口", en: "Main Window", fr: "Fenêtre principale", es: "Ventana principal", in: l)) { s.windows?.showMain() }
                 Button {
@@ -275,7 +313,7 @@ struct PanelMenu: View {
                 .accessibilityLabel(tr("关闭设置", en: "Close Settings", fr: "Fermer les réglages", es: "Cerrar ajustes", in: l)).keyboardShortcut(.escape, modifiers: [])
             }
             Divider()
-            PanelControls(s: s)
+            PanelControls(s: s, scope: isSubtitles ? .subtitles : .meeting)
         }.padding(16).frame(width: 320)
             .background(.white, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(.black.opacity(0.15)))
@@ -435,6 +473,7 @@ struct Overlay: View {
                 }
                 if s.settings.asr == .nemo { PreparationView(model: s.preparation, lang: l) }
                 if s.settings.asr.localModel != nil && !s.mlxStatus.isEmpty { Text(s.mlxStatus).font(.callout) }
+                if !s.hyMTStatus.isEmpty { Text(s.hyMTStatus).font(.callout) }
                 if !s.banner.isEmpty { Text(s.banner).font(.caption).lineLimit(2) }
                 if let message = s.notices.last {
                     HStack(alignment: .top) {

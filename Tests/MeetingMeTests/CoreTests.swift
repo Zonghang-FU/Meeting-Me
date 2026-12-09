@@ -1367,4 +1367,124 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(splitZh.count, 2)
         XCTAssertTrue(splitZh[0].hasSuffix("，") || splitZh[0].hasSuffix("；"))
     }
+    @MainActor func testIndependentModeLinesContinuousTranslationNoOverlaySpeakerAndFrameClamping() {
+        // 1. Meeting mode and Captions mode keep independent font sizes and transcript/translation line counts.
+        var s = Settings()
+        s.translator = .apple
+        s.windowTranslation = true
+        s.fontSize = 15
+        s.lines = 4
+        s.translatedLines = 0
+        s.subtitleFontSize = 26
+        s.subtitleLines = 1
+        s.subtitleTranslatedLines = 3
+
+        s.subtitles = false
+        XCTAssertFalse(s.translationVisible)
+        XCTAssertEqual(s.effectiveLines(subtitles: false), 4)
+        XCTAssertEqual(s.effectiveTranslatedLines(subtitles: false), 0)
+
+        s.subtitles = true
+        XCTAssertTrue(s.translationVisible)
+        XCTAssertEqual(s.effectiveLines(subtitles: true), 1)
+        XCTAssertEqual(s.effectiveTranslatedLines(subtitles: true), 3)
+        XCTAssertNotEqual(CaptionMetrics.height(s, subtitles: true), CaptionMetrics.height(s, subtitles: false))
+
+        // 2. Floating overlay sourceText & targetText omit speaker labels, and translationLineBreaks toggles "\n" vs "    ".
+        let session = Session()
+        session.settings = s
+        session.lines = [
+            Line(time: 1.0, speaker: "对方 · 系统", text: "Bonjour tout le monde."),
+            Line(time: 2.0, speaker: "我 · 麦克风", text: "Hello everyone."),
+        ]
+        session.translations = [
+            Line(time: 1.0, speaker: "系统译文", text: "大家好。"),
+            Line(time: 2.0, speaker: "麦克风译文", text: "各位好。"),
+        ]
+        XCTAssertEqual(session.sourceText, "Bonjour tout le monde.\nHello everyone.")
+        XCTAssertFalse(session.sourceText.contains("对方"))
+        XCTAssertFalse(session.sourceText.contains("系统"))
+        XCTAssertEqual(session.targetText, "大家好。\n各位好。")
+        XCTAssertFalse(session.targetText.contains("麦克风"))
+
+        session.settings.translationLineBreaks = false
+        XCTAssertEqual(session.targetText, "大家好。    各位好。")
+
+        // 3. Clamped window frame prevents negative-Y off-screen disappearance on resize & disconnected displays.
+        let screen = NSRect(x: 0, y: 0, width: 1728, height: 1040)
+        let lowSubtitles = NSRect(x: 387, y: 40, width: 1154, height: 190)
+        let resized = CaptionMetrics.clampedFrame(lowSubtitles, targetHeight: 725, minWidth: 330, visibleFrame: screen)
+        XCTAssertGreaterThanOrEqual(resized.minY, screen.minY + 8)
+        XCTAssertLessThanOrEqual(resized.maxY, screen.maxY - 8)
+        XCTAssertEqual(resized.height, 725)
+
+        let disconnected = NSRect(x: 3200, y: -400, width: 760, height: 220)
+        let recovered = CaptionMetrics.clampedFrame(disconnected, targetHeight: 220, minWidth: 330, visibleFrame: screen)
+        XCTAssertTrue(screen.contains(recovered))
+    }
+    @MainActor func testBuiltInHyMTTranslatorMetadataLocalStitchingAndStorageLifecycle() async throws {
+        // Built-in Hy-MT3 1.8B coexists with Ollama, works across macOS 15+, and counts as a local translation engine.
+        XCTAssertTrue(Translator.hyMT.isLocalEngine)
+        XCTAssertFalse(Translator.hyMT.usesSourceLanguage)
+        XCTAssertFalse(Translator.ollama.usesSourceLanguage)
+        XCTAssertTrue(Translator.apple.usesSourceLanguage)
+        XCTAssertEqual(Translator.hyMT.title(in: .zh), "Hy-MT3 1.8B")
+        XCTAssertEqual(Translator.hyMT.title(in: .en), "Hy-MT3 1.8B")
+        XCTAssertEqual(try JSONDecoder().decode(Translator.self, from: Data("\"内置 Hy-MT3 1.8B\"".utf8)), .hyMT)
+        XCTAssertTrue(Translator.ollama.isLocalEngine)
+        XCTAssertTrue(Translator.apple.isLocalEngine)
+        XCTAssertFalse(Translator.google.isLocalEngine)
+        XCTAssertFalse(Translator.deepl.isLocalEngine)
+        XCTAssertTrue(Translator.hyMT.isSupportedOnCurrentOS)
+        XCTAssertTrue(Translator.availableMicChoices.contains(.hyMT))
+        XCTAssertTrue(Translator.availableMicChoices.contains(.ollama))
+
+        // Spec integrity & prompt/token cleanup (including automatic ZH <=> XX prompt selection without source language).
+        XCTAssertEqual(HyMTLocal.spec.localFileName, "Hy-MT3-1.8B-Q4_K_M.gguf")
+        XCTAssertEqual(HyMTLocal.spec.expectedBytes, 1_348_432_160)
+        XCTAssertEqual(HyMTLocal.spec.sha256.count, 64)
+        XCTAssertTrue(HyMTLocal.systemPrompt(for: "zh-Hans", sourceText: "Bonjour").contains("简体中文"))
+        XCTAssertTrue(HyMTLocal.systemPrompt(for: "en", sourceText: "Bonjour").contains("English"))
+        XCTAssertTrue(HyMTLocal.systemPrompt(for: "en", sourceText: "今天天气真好。").contains("将以下文本翻译为英语"))
+        XCTAssertTrue(HyMTLocal.systemPrompt(for: "en", sourceText: "今日はいい天気ですね。").contains("English"))
+        XCTAssertEqual(HyMTLocal.cleanOutput("你好世界<｜hy_place▁holder▁no▁2｜>"), "你好世界")
+
+        // LocalServerHost .translation slot detects & removes model file cleanly.
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("mm-hymt-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let host = LocalServerHost(baseRoot: tmp)
+        let installedBefore = await host.isTranslationModelInstalled(HyMTLocal.spec)
+        XCTAssertFalse(installedBefore)
+        let dummyURL = await host.translationModelURL(for: HyMTLocal.spec)
+        try FileManager.default.createDirectory(at: dummyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x42, count: 1_100_000).write(to: dummyURL)
+        let installedAfter = await host.isTranslationModelInstalled(HyMTLocal.spec)
+        XCTAssertTrue(installedAfter)
+        try await host.removeTranslationModel(HyMTLocal.spec)
+        let installedAfterRemove = await host.isTranslationModelInstalled(HyMTLocal.spec)
+        XCTAssertFalse(installedAfterRemove)
+
+        // Captions with .hyMT + stitchSentences stitches mid-sentence chunks into one sentence.
+        var s = Settings()
+        s.translator = .hyMT
+        var seen = [String]()
+        var finals = [String]()
+        let captions = Captions(
+            s,
+            output: { text, _, final in if final { finals.append(text) } },
+            notice: { XCTFail($0) },
+            remote: { text, _ in
+                seen.append(text)
+                return "译:" + text
+            },
+            allowOfflineFallback: false,
+            stitchSentences: true,
+            stitchFlushSeconds: 10
+        )
+        captions.accept(Line(time: 1.0, speaker: "对方 · 系统", text: "Nous avons déployé davantage", partial: false))
+        captions.accept(Line(time: 2.0, speaker: "对方 · 系统", text: "de places d'hébergement.", partial: false))
+        await captions.finish()
+        XCTAssertEqual(seen, ["Nous avons déployé davantage de places d'hébergement."])
+        XCTAssertEqual(finals, ["译:Nous avons déployé davantage de places d'hébergement."])
+    }
 }

@@ -248,6 +248,7 @@ struct Home: View {
                 }.font(.callout)
                 if s.settings.asr == .nemo { PreparationView(model: s.preparation, lang: l) }
                 if s.settings.asr.localModel != nil && !s.mlxStatus.isEmpty { Text(s.mlxStatus).font(.callout) }
+                if !s.hyMTStatus.isEmpty { Text(s.hyMTStatus).font(.callout) }
                 Divider()
                 if s.settings.ragModuleEnabled {
                     MeetingRAGSetupBar(s: s)

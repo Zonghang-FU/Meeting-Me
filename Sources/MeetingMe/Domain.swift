@@ -98,11 +98,22 @@ enum ASR: String, CaseIterable, Codable {
     }
 }
 enum Translator: String, CaseIterable, Codable {
-    case apple = "Apple 离线", live = "Google Live Translate", google = "Google 翻译", deepl = "DeepL", ollama =
-        "Ollama", off = "关闭"
+    case apple = "Apple 离线", hyMT = "Hy-MT3 1.8B", live = "Google Live Translate", google = "Google 翻译",
+        deepl = "DeepL", ollama = "Ollama", off = "关闭"
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "内置 Hy-MT3 1.8B" {
+            self = .hyMT
+        } else if let value = Translator(rawValue: raw) {
+            self = value
+        } else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown Translator: \(raw)"))
+        }
+    }
     func title(in lang: AppLanguage) -> String {
         switch self {
         case .apple: return tr("Apple 离线", en: "Apple Offline", fr: "Apple hors ligne", es: "Apple sin conexión", in: lang)
+        case .hyMT: return "Hy-MT3 1.8B"
         case .live: return "Google Live Translate"
         case .google: return tr("Google 翻译", en: "Google Translate", fr: "Google Traduction", es: "Google Traductor", in: lang)
         case .deepl: return "DeepL"
@@ -110,6 +121,8 @@ enum Translator: String, CaseIterable, Codable {
         case .off: return tr("关闭", en: "Off", fr: "Désactivé", es: "Desactivado", in: lang)
         }
     }
+    var isLocalEngine: Bool { self == .apple || self == .hyMT || self == .ollama }
+    var usesSourceLanguage: Bool { self != .hyMT && self != .ollama }
 }
 enum Provider: String, CaseIterable, Codable {
     case openai = "OpenAI"
@@ -423,7 +436,7 @@ extension Translator {
         allCases.filter(\.isSupportedOnCurrentOS)
     }
     static var availableMicChoices: [Translator] {
-        [Translator.apple, .google, .deepl, .ollama].filter(\.isSupportedOnCurrentOS)
+        [Translator.apple, .hyMT, .google, .deepl, .ollama].filter(\.isSupportedOnCurrentOS)
     }
     static func defaultEngine(
         supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation
@@ -459,7 +472,8 @@ struct Settings: Codable {
     var prompts = [String: String]()
     var display: UInt32 = 0
     var opacity = 0.84, stealth = false, lines = 3, translatedLines = 2, silence = 20, fontSize = 15.0
-    var subtitleFontSize = 15.0
+    var subtitleFontSize = 15.0, subtitleLines = 3, subtitleTranslatedLines = 2
+    var translationLineBreaks = true
     var autoSummary = true
     var translateMic = false, showMic = true, light = false, originalImage = false
     var primaryAccount = 0, useScreenAudio = false
@@ -538,7 +552,9 @@ struct Settings: Codable {
     var clampedLocalTranslationSoftLimit: Int { min(max(localTranslationSoftLimit, 120), 600) }
     var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
     func effectiveFontSize(subtitles: Bool) -> Double { subtitles ? subtitleFontSize : fontSize }
-    var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }
+    func effectiveLines(subtitles: Bool) -> Int { subtitles ? subtitleLines : lines }
+    func effectiveTranslatedLines(subtitles: Bool) -> Int { subtitles ? subtitleTranslatedLines : translatedLines }
+    var translationVisible: Bool { windowTranslation && effectiveTranslatedLines(subtitles: subtitles) > 0 && translator != .off }
     func translation(for src: Source) -> Settings? {
         guard translationVisible, mode.sources.contains(src), src == .system || mode == .room || translateMic else {
             return nil

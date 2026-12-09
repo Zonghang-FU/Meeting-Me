@@ -27,7 +27,7 @@
 
 开一场两小时的全英文会议？边听边看顺滑的双语字幕，走神漏听随时往回翻！轮到你发言时，轻按快捷键，AI 自动结合完整会议上下文，并在你开启 **`📚 RAG`** 时检索你的**本地项目文档与历史会议知识库**，帮你组织好“直接能说出口”的自然回答 💬 散会之后，分轨录音、带时间戳的全文转录和结构化纪要全部稳稳留在你自己的 Mac 里。
 
-**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地专用翻译模型（Ollama）/ Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
+**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地 Metal GPU `Hy-MT3 1.8B`（无需 Ollama）/ Ollama / Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
 
 ---
 
@@ -36,7 +36,8 @@
 主流会议软件（**Microsoft Teams**、**Google Meet**、**Zoom**）自带的实时翻译往往生硬直译、半句乱断、延迟高。Meeting Me 在翻译引擎层做了深度工程优化：
 
 - **深度优化的流式按句缝合翻译引擎：** 基于 macOS `NaturalLanguage` 实时分句、跨切片残尾自动粘合、英/法语缩写与短段防误切，以及**可自定义阈值的无句号长段逗号/分号（`, ， ; ；`）切分机制**（保留残尾继续与下一段粘合）。整条流式链路始终**只专注当前一句话**，已说完的句子即刻锁定不重复翻译，定稿零闪烁、超低延迟跳字。
-- **配合专用本地翻译模型，准确率接近人工翻译：** 结合本机 Ollama 专用翻译模型（如 **HY-MT3 1.8B / 7B** 热态仅 ~320ms/句、**TranslateGemma 4B**）、**Apple 离线翻译**（macOS 26.0+）或云端翻译（**Google Live Translate**、**Google 翻译**、**DeepL**），在极低硬件开销下即可输出自然连贯、**接近专业人工翻译水准**的双语实时字幕，且 100% 隐私本地可控、零月费。
+- **一键直装 `Hy-MT3 1.8B`（Metal GPU，无需 Ollama）：** 直接在 **「设置 → 翻译」** 一键下载、查看实时进度或删除 **Hy-MT3 1.8B（Q4_K_M，1.35 GB）**。基于按需 Metal `llama-server` 原生推理，完整支持 **macOS 15.0+ 与 26.0+**，覆盖 **102 种语言**并自动识别原文语种（无需手动选原文语言，只需指定译文语言），自动预热秒出字、闲置自动卸载、退出零残留。
+- **配合专用本地翻译模型，准确率接近人工翻译：** 结合原生 **Hy-MT3 1.8B**、**Ollama**（如 **Hy-MT3 7B** 或 **TranslateGemma 4B**）、**Apple 离线翻译**（macOS 26.0+）或云端翻译（**Google Live Translate**、**Google 翻译**、**DeepL**），在极低硬件开销下即可输出自然连贯、**接近专业人工翻译水准**的双语实时字幕，且 100% 隐私本地可控、零月费。
 
 ---
 
@@ -93,7 +94,7 @@
 
 ### 02 · 🎬 独立双语悬浮字幕模式（`Live Translate`）
 
-看外语网课、技术发布会或海外直播？开启 **Captions Mode（字幕模式）**，弹出极简无打扰悬浮双语字幕条：拥有**独立字幕字号**、显示行数、透明度、深浅皮肤，并支持开启 **实时翻译不保存历史**，纯当外挂字幕不占历史空间。支持 **Apple 离线翻译**（macOS 26.0+）、**Google Live Translate**、**Google 翻译**、**DeepL** 与本机 **Ollama**。
+看外语网课、技术发布会或海外直播？开启 **Captions Mode（字幕模式）**，弹出极简无打扰悬浮双语字幕条：拥有**独立的字幕字号与转录/翻译行数设置**（与会议模式完全隔离）、支持**译文连续排布不换行**（句间以空格隔开，小空间阅读更快）、透明度、深浅皮肤，并支持开启 **实时翻译不保存历史**，纯当外挂字幕不占历史空间。支持 **Hy-MT3 1.8B**（本地 Metal GPU，macOS 15+）、**Apple 离线翻译**（macOS 26.0+）、**Google Live Translate**、**Google 翻译**、**DeepL** 与本机 **Ollama**。
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="独立悬浮双语字幕窗口预览"></p>
 
@@ -151,7 +152,7 @@
 ### 06 · 🕵️ 免费隐身模式、小窗定制与 GitHub 自动更新
 
 - **加固级隐身模式（100% 免费）：** 在主窗口、悬浮小窗、独立字幕条、快捷浮层（`RAGQuickMenu` / `ModelQuickMenu` / `PanelMenu`）、文件选择器、弹窗 Sheet 与框选截屏遮罩上全链路强制 `sharingType = .none` + 窗口菜单排除，并在空间切换、外接屏变更、唤醒与激活时持续重加固。提供 **Dock 图标伪装**（正常/隐身独立配置）、隐藏菜单栏图标、**鼠标直通 + 按住交互**、**限时隐藏**、一键全局隐藏热键与静默自动结束。
-- **高度可定制悬浮小窗：** 自由调节深/浅皮肤、透明度、会议字号与字幕独立字号、双路行数与最小宽度。
+- **高度可定制悬浮小窗：** 自由调节深/浅皮肤、透明度、**会议模式与字幕模式各自独立的字号及转录/翻译行数**、双模式通用的**译文自动换行/连续续写开关**、无多余发言人标签的极简字幕显示与最小宽度。
 - **内置 GitHub 检查更新与安全自动更新 *（v2.0 新增）*：** 在 **Settings → General** 中一键检查 GitHub 最新 Release（也支持启动静默检查，隐身模式绝不弹窗），自动下载 `arm64.zip` 并执行 **SHA-256 + Bundle ID + `codesign --verify --deep --strict`** 校验，失败自动回滚、成功原子替换并重启。
 
 <p align="center">
@@ -170,11 +171,11 @@
 
 ## 🚀 快速开始
 
-需要 **Apple Silicon Mac** 与 **macOS 15.0+（Sequoia）**。*（系统原生 Apple Speech 离线识别与 Apple 离线翻译需要 macOS 26.0+，macOS 26.4+ 自动启用低延迟翻译策略；macOS 15 完整支持 MLX GPU 识别、Nemotron Core ML、Whisper、全部云端识别、Google / DeepL / Ollama / Google Live 翻译、WebRTC AEC3、Micro-RAG、自动更新与隐身模式。）*
+需要 **Apple Silicon Mac** 与 **macOS 15.0+（Sequoia）**。*（系统原生 Apple Speech 离线识别与 Apple 离线翻译需要 macOS 26.0+，macOS 26.4+ 自动启用低延迟翻译策略；macOS 15 完整支持本地 **Hy-MT3 1.8B** Metal GPU 翻译、MLX GPU 识别、Nemotron Core ML、Whisper、全部云端识别、Google / DeepL / Ollama / Google Live 翻译、WebRTC AEC3、Micro-RAG、自动更新与隐身模式。）*
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.0.2-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.1-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
 3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
 

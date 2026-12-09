@@ -27,7 +27,7 @@ Traducción local casi humana · Transcripción GPU en vivo · Micro-RAG local �
 
 Sigue una reunión de dos horas en otro idioma con subtítulos fluidos, retrocede si te pierdes una frase y pulsa un atajo cuando te toque hablar: Meeting Me entiende toda la conversación, consulta bajo demanda tu **base de conocimiento Micro-RAG local (documentos + reuniones pasadas)** y redacta una respuesta natural lista para decir en voz alta 💬 Al colgar, el audio por pistas, la transcripción horodatada y el resumen se quedan en tu Mac.
 
-**¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **modelos locales dedicados de traducción (Ollama)** o **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada. Incluye interfaz nativa en **español, inglés, francés y chino simplificado** (si tu idioma de macOS no está entre los cuatro, usa **inglés** automáticamente), con un idioma de respuesta IA (`{targetlanguage}`) independiente.
+**¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **`Hy-MT3 1.8B` local (GPU Metal, sin Ollama)**, **Ollama** o **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada. Incluye interfaz nativa en **español, inglés, francés y chino simplificado** (si tu idioma de macOS no está entre los cuatro, usa **inglés** automáticamente), con un idioma de respuesta IA (`{targetlanguage}`) independiente.
 
 ---
 
@@ -36,7 +36,8 @@ Sigue una reunión de dos horas en otro idioma con subtítulos fluidos, retroced
 La traducción integrada de **Microsoft Teams**, **Google Meet** o **Zoom** suele ser literal, se corta a mitad de frase y acumula retraso. Meeting Me emplea un motor de traducción en tiempo real profundamente optimizado:
 
 - **Motor en flujo con unión inteligente de frases:** segmentación en vivo con `NaturalLanguage`, unión automática de fragmentos cortados, protección de abreviaturas y **corte configurable en comas/puntos y coma** (`, ， ; ；`) para tramos largos sin punto conservando el final incompleto para unirlo con el siguiente segmento. Cada frase terminada se fija al instante sin retraducciones innecesarias y la vista previa en vivo se centra solo en la **frase actual**.
-- **Precisión cercana a la traducción humana con modelos dedicados locales:** combina este motor con modelos locales especializados en Ollama (**HY-MT3 1.8B / 7B** a ~320 ms/frase, **TranslateGemma 4B**), **Traducción sin conexión de Apple** (macOS 26.0+) o motores cloud (**Google Live Translate**, **Google Translate**, **DeepL**) para subtítulos naturales **prácticamente a nivel de traducción humana**, 100 % privados y gratuitos.
+- **`Hy-MT3 1.8B` nativo en un clic (GPU Metal, sin Ollama):** descarga, sigue el progreso o elimina **Hy-MT3 1.8B (Q4_K_M, 1,35 GB)** directamente en **Ajustes → Traducir**. Funciona con `llama-server` Metal bajo demanda en **macOS 15.0+ y 26.0+**, cubre **102 idiomas** con detección automática del idioma de origen (solo eliges el idioma de destino), se precalienta automáticamente y libera memoria al quedar inactivo o al salir.
+- **Precisión cercana a la traducción humana en motores locales y cloud:** combina este motor con **Hy-MT3 1.8B** local, **Ollama** (p. ej. **Hy-MT3 7B** o **TranslateGemma 4B**), **Traducción sin conexión de Apple** (macOS 26.0+) o motores cloud (**Google Live Translate**, **Google Translate**, **DeepL**) para subtítulos naturales **prácticamente a nivel de traducción humana**, 100 % privados y gratuitos.
 
 ---
 
@@ -93,7 +94,7 @@ Elige entre **Online Meeting** (audio del sistema + micrófono separados), **In-
 
 ### 02 · 🎬 Modo Subtítulos bilingües independiente (`Live Translate`)
 
-¿Clases, charlas o vídeos en otro idioma? Activa **Captions Mode** para una barra flotante bilingüe con **tamaño de fuente independiente**, número de líneas, opacidad, tema oscuro/claro y opción **sin guardado en Historial**. Compatible con **Apple sin conexión** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL** y **Ollama** local.
+¿Clases, charlas o vídeos en otro idioma? Activa **Captions Mode** para una barra flotante bilingüe con **tamaño de fuente y líneas independientes** del modo Reunión, opción de **traducción continua en línea sin saltos de línea** para leer más rápido, opacidad, tema oscuro/claro y opción **sin guardado en Historial**. Compatible con **Hy-MT3 1.8B** (GPU Metal local, macOS 15+), **Apple sin conexión** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL** y **Ollama** local.
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Barra flotante independiente de subtítulos bilingües"></p>
 
@@ -140,7 +141,7 @@ Revisa reuniones o importa audio/vídeo en **History**: **reproducción sincroni
 
 ### 06 · 🕵️ Modo oculto gratis, personalización y actualizador GitHub
 
-- **Modo oculto reforzado:** fuerza `sharingType = .none` en todas las ventanas, menús emergentes, hojas y selectores de archivos, con **icono del Dock personalizable** (Normal / Oculto), ocultación de barra de menú, paso de clic, ocultación breve y cierre silencioso por inactividad.
+- **Modo oculto reforzado y paneles a medida:** fuerza `sharingType = .none` en todas las ventanas, menús emergentes, hojas y selectores de archivos, con **icono del Dock personalizable** (Normal / Oculto), ocultación de barra de menú, paso de clic, ocultación breve, **fuentes y líneas independientes entre modo Reunión y modo Subtítulos**, opción de **traducción continua sin saltos de línea** y cierre silencioso por inactividad.
 - **Actualizador automático integrado *(v2.0)*:** comprueba e instala la última versión de GitHub desde **Settings → General**, con verificación **SHA-256 + Bundle ID + `codesign --verify --deep --strict`**, sustitución atómica con reversión segura y reinicio automático.
 
 <p align="center"><img src="docs/images/settings-panel.png" width="820" alt="Pestaña Settings Panel: tema, opacidad, tamaños de fuente independientes y capturas"></p>
@@ -151,11 +152,11 @@ Revisa reuniones o importa audio/vídeo en **History**: **reproducción sincroni
 
 ## 🚀 Inicio rápido
 
-Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` y la traducción sin conexión de Apple requieren macOS 26.0+; macOS 15 admite por completo MLX, Core ML, Whisper, ASR en la nube, Google/DeepL/Ollama/Google Live Translate, WebRTC AEC3, Micro-RAG, actualizador automático y modo oculto.)*
+Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech `SpeechAnalyzer` y la traducción sin conexión de Apple requieren macOS 26.0+; macOS 15 admite por completo la traducción local **Hy-MT3 1.8B** GPU Metal, MLX, Core ML, Whisper, ASR en la nube, Google/DeepL/Ollama/Google Live Translate, WebRTC AEC3, Micro-RAG, actualizador automático y modo oculto.)*
 
 ### Opción 1 · Descargar app precompilada *(sin Xcode)*
 
-1. Descarga `Meeting-Me-v2.0.2-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Descarga `Meeting-Me-v2.1-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Arrastra `Meeting Me.app` a `/Applications`.
 3. Esta compilación gratuita usa firma ad-hoc; si macOS bloquea el primer inicio, ejecuta una vez:
 

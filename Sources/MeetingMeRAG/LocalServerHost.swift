@@ -5,6 +5,41 @@ import Foundation
 public enum LocalWorkerSlot: String, Sendable {
     case embedding
     case rerank
+    case translation
+}
+
+public struct LocalTranslationSpec: Codable, Equatable, Hashable, Sendable {
+    public var id: String
+    public var displayName: String
+    public var localFileName: String
+    public var downloadURL: String
+    public var expectedBytes: Int64
+    public var sha256: String
+
+    public init(
+        id: String,
+        displayName: String,
+        localFileName: String,
+        downloadURL: String,
+        expectedBytes: Int64,
+        sha256: String
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.localFileName = localFileName
+        self.downloadURL = downloadURL
+        self.expectedBytes = expectedBytes
+        self.sha256 = sha256
+    }
+
+    public static let hyMT3Small = LocalTranslationSpec(
+        id: "hy-mt3-1.8b-q4",
+        displayName: "Hy-MT3 1.8B (Q4_K_M)",
+        localFileName: "Hy-MT3-1.8B-Q4_K_M.gguf",
+        downloadURL: "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf",
+        expectedBytes: 1_348_432_160,
+        sha256: "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
+    )
 }
 
 /// Downloads and supervises lightweight standalone `llama-server` child processes (Route A)
@@ -15,6 +50,7 @@ public actor LocalServerHost {
     public let runtimeRoot: URL
     public let embeddingModelsRoot: URL
     public let rerankModelsRoot: URL
+    public let translationModelsRoot: URL
     public var idleTimeoutSeconds: TimeInterval = 300
 
     private struct RunningWorker {
@@ -77,6 +113,7 @@ public actor LocalServerHost {
         self.runtimeRoot = base.appendingPathComponent("Runtime/embedding", isDirectory: true)
         self.embeddingModelsRoot = base.appendingPathComponent("Models/Embedding", isDirectory: true)
         self.rerankModelsRoot = base.appendingPathComponent("Models/Rerank", isDirectory: true)
+        self.translationModelsRoot = base.appendingPathComponent("Models/Translation", isDirectory: true)
     }
 
     public var serverBinaryURL: URL {
@@ -96,6 +133,10 @@ public actor LocalServerHost {
         rerankModelsRoot.appendingPathComponent(spec.localFileName)
     }
 
+    public func translationModelURL(for spec: LocalTranslationSpec) -> URL {
+        translationModelsRoot.appendingPathComponent(spec.localFileName)
+    }
+
     public func isEmbeddingModelInstalled(_ spec: EmbeddingModelSpec) -> Bool {
         guard let url = embeddingModelURL(for: spec) else { return false }
         return isValidModelFile(at: url, expectedMinBytes: 1_000_000)
@@ -105,26 +146,41 @@ public actor LocalServerHost {
         isValidModelFile(at: rerankModelURL(for: spec), expectedMinBytes: 1_000_000)
     }
 
+    public func isTranslationModelInstalled(_ spec: LocalTranslationSpec) -> Bool {
+        isValidModelFile(at: translationModelURL(for: spec), expectedMinBytes: 1_000_000)
+    }
+
     public func isValidModelFile(at url: URL, expectedMinBytes: Int64 = 1_000_000) -> Bool {
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         return size >= expectedMinBytes
     }
 
+    private func trashOrRemove(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        } catch {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
     public func removeEmbeddingModel(_ spec: EmbeddingModelSpec) throws {
         guard let url = embeddingModelURL(for: spec) else { return }
         if workers[.embedding]?.modelPath == url.path { stop(.embedding) }
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        }
+        try trashOrRemove(url)
     }
 
     public func removeRerankModel(_ spec: LocalRerankerSpec) throws {
         let url = rerankModelURL(for: spec)
         if workers[.rerank]?.modelPath == url.path { stop(.rerank) }
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        }
+        try trashOrRemove(url)
+    }
+
+    public func removeTranslationModel(_ spec: LocalTranslationSpec) throws {
+        let url = translationModelURL(for: spec)
+        if workers[.translation]?.modelPath == url.path { stop(.translation) }
+        try trashOrRemove(url)
     }
 
     public struct ReleaseAssetSelection: Equatable, Sendable {
@@ -324,10 +380,44 @@ public actor LocalServerHost {
         onProgress?(1.0, "Reranker ready")
     }
 
+    public func downloadTranslationModel(
+        _ spec: LocalTranslationSpec,
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
+    ) async throws {
+        guard let url = URL(string: spec.downloadURL) else {
+            throw RAGError.invalidConfiguration("Invalid download URL for \(spec.displayName).")
+        }
+        let needRuntime = !isRuntimeInstalled()
+        if needRuntime {
+            try await installRuntime { frac, msg in
+                onProgress?(frac * 0.12, "Step 1/2 · \(msg)")
+            }
+        }
+        try FileManager.default.createDirectory(at: translationModelsRoot, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let dest = translationModelURL(for: spec)
+        if isTranslationModelInstalled(spec) {
+            onProgress?(1.0, "Translation model ready")
+            return
+        }
+        let prefix = needRuntime ? "Step 2/2 · " : ""
+        let startFrac = needRuntime ? 0.13 : 0.02
+        onProgress?(startFrac, "\(prefix)Downloading \(spec.localFileName)...")
+        try await downloadFile(
+            from: url,
+            to: dest,
+            expectedBytes: spec.expectedBytes,
+            expectedSHA256: spec.sha256
+        ) { frac, written, total in
+            let byteStr = Self.formatBytePair(written, total)
+            onProgress?(startFrac + frac * (1.0 - startFrac), "\(prefix)Downloading \(spec.localFileName) · \(byteStr)")
+        }
+        onProgress?(1.0, "Translation model verified and ready")
+    }
+
     /// Ensures the requested `llama-server` worker slot is running for `modelPath` and returns its base URL.
     public func ensureRunning(slot: LocalWorkerSlot, modelPath: String) async throws -> URL {
         guard isRuntimeInstalled() else {
-            throw RAGError.runtimeNotInstalled("Local llama-server runtime is not installed. Download it in Documents settings.")
+            throw RAGError.runtimeNotInstalled("Local llama-server runtime is not installed. Download the model in Settings.")
         }
         guard FileManager.default.fileExists(atPath: modelPath) else {
             throw RAGError.modelNotInstalled("Local GGUF model not found at \(modelPath).")
@@ -371,6 +461,14 @@ public actor LocalServerHost {
                 args += ["--embedding", "--ctx-size", "8192", "--batch-size", "8192", "--ubatch-size", "4096"]
             case .rerank:
                 args += ["--reranking", "--ctx-size", "4096", "--batch-size", "4096", "--ubatch-size", "2048"]
+            case .translation:
+                args += [
+                    "--jinja",
+                    "--ctx-size", "2048",
+                    "--parallel", "1",
+                    "--batch-size", "1024",
+                    "--ubatch-size", "512",
+                ]
             }
             proc.arguments = args
             proc.standardOutput = FileHandle.nullDevice
@@ -461,6 +559,7 @@ public actor LocalServerHost {
     public func shutdownAll() {
         stop(.embedding)
         stop(.rerank)
+        stop(.translation)
     }
 
     private func scheduleIdleUnload(for slot: LocalWorkerSlot) -> Task<Void, Never> {

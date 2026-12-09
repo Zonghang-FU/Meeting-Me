@@ -27,7 +27,7 @@ English · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Espa
 
 Jump into a two-hour call in another language with smooth live captions, scroll back anytime you miss a sentence, and hit one shortcut when it’s your turn to speak — Meeting Me pulls the full conversation context, optionally queries your **local Micro-RAG document & past-meeting knowledge base**, and drafts a natural, ready-to-say answer grounded in your real notes 💬 When the call wraps up, your split-track audio, timestamped transcript, and structured summary stay right on your Mac.
 
-**The entire stack can run 100% offline and free!** Pair **Apple Speech** or **MLX GPU transcription** with **dedicated local translation models (Ollama)** or **Apple Offline Translation**, **Local GGUF (`Qwen3-Embedding-0.6B`) / Ollama RAG**, and **Local Ollama LLM** — zero API bills, zero monthly quotas, zero meeting bots. Native **English, Simplified Chinese, French, and Spanish** interfaces are built in (automatically defaulting to **English** when your macOS language is not one of the four), and your AI reply language (`{targetlanguage}`) can be configured independently from the app UI language.
+**The entire stack can run 100% offline and free!** Pair **Apple Speech** or **MLX GPU transcription** with **native `Hy-MT3 1.8B` (Metal GPU, zero Ollama needed)**, **Ollama**, or **Apple Offline Translation**, **Local GGUF (`Qwen3-Embedding-0.6B`) / Ollama RAG**, and **Local Ollama LLM** — zero API bills, zero monthly quotas, zero meeting bots. Native **English, Simplified Chinese, French, and Spanish** interfaces are built in (automatically defaulting to **English** when your macOS language is not one of the four), and your AI reply language (`{targetlanguage}`) can be configured independently from the app UI language.
 
 ---
 
@@ -36,7 +36,8 @@ Jump into a two-hour call in another language with smooth live captions, scroll 
 Most built-in meeting captions (**Microsoft Teams**, **Google Meet**, **Zoom**) suffer from choppy word-for-word literal output, mid-sentence breaks, and sluggish multi-paragraph lag. Meeting Me takes a completely different engineering approach:
 
 - **Deeply Optimized Streaming Translation Engine:** Our local translation pipeline uses macOS `NaturalLanguage` sentence boundary detection with **live streaming sentence stitching**, abbreviation & short-clause protection, and a **configurable comma/semicolon clause splitter** (`, ， ; ；`) for long unpunctuated speech. Mid-sentence ASR fragments stitch seamlessly across chunks, completed sentences lock immediately without redundant re-translation, and live preview updates focus strictly on the **single active sentence** — keeping subtitles ultra-responsive and flicker-free.
-- **Near-Human Accuracy with Dedicated Local Translation Models:** Pair the optimized engine with purpose-built local translation models via Ollama (such as **HY-MT3 1.8B / 7B** at ~320 ms/sentence or **TranslateGemma 4B**), **Apple Offline Translation** (macOS 26.0+), or cloud services (**Google Live Translate**, **Google Translate**, **DeepL**) to deliver fluent, context-aware bilingual subtitles approaching **human translator quality** — right on your Mac, with zero subscription fees.
+- **One-Click Native `Hy-MT3 1.8B` (Metal GPU, Zero Ollama Needed):** Download, monitor progress, or remove **Hy-MT3 1.8B (Q4_K_M, 1.35 GB)** directly in **Settings → Translate**. Runs on Meeting Me's on-demand Metal `llama-server` across **macOS 15.0+ and 26.0+**, supports **102 languages** with automatic source-language detection (just pick your target language), auto-prewarms for instant startup, and unloads cleanly when idle or on quit.
+- **Near-Human Accuracy Across Local & Cloud Engines:** Pair the optimized streaming engine with native **Hy-MT3 1.8B**, **Ollama** (e.g., **Hy-MT3 7B** or **TranslateGemma 4B**), **Apple Offline Translation** (macOS 26.0+), or cloud services (**Google Live Translate**, **Google Translate**, **DeepL**) to deliver fluent, context-aware bilingual subtitles approaching **human translator quality** — right on your Mac, with zero subscription fees.
 
 ---
 
@@ -93,7 +94,7 @@ Choose between **Online Meeting** (split-track System Audio + Microphone), **In-
 
 ### 02 · 🎬 Standalone Bilingual Captions Mode (`Live Translate`)
 
-Watching a keynote, lecture, or foreign stream? Flip on **Captions Mode** for a sleek, distraction-free floating bilingual subtitle bar with **independent captions font size**, line count, background opacity, dark/light theme, and an optional **no-save Live Translate mode** when you just want real-time subtitles without saving to History. Supports **Apple Offline Translation** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL**, and local **Ollama**.
+Watching a keynote, lecture, or foreign stream? Flip on **Captions Mode** for a sleek, distraction-free floating bilingual subtitle bar with **independent Captions font size and line counts** (separate from Meeting Mode), optional **continuous inline translation flow** (no line breaks between translated sentences for faster reading), background opacity, dark/light theme, and an optional **no-save Live Translate mode** when you just want real-time subtitles without saving to History. Supports **Hy-MT3 1.8B** (local Metal GPU, macOS 15+), **Apple Offline Translation** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL**, and local **Ollama**.
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Standalone floating bilingual captions window in English UI"></p>
 
@@ -151,7 +152,7 @@ Review past calls or import local audio/video files in **History**. Click any ti
 ### 06 · 🕵️ Free Stealth Mode, Panel Customization & GitHub Auto-Updater
 
 - **Hardened Stealth Mode (100% Free):** Enforces `sharingType = .none` across the main window, floating meeting panel, captions bar, protected popovers (`RAGQuickMenu`, `ModelQuickMenu`, `PanelMenu`), file pickers, sheets, and region capture overlays — continuously reapplied across Space, display, wake, and activation events. Includes **Dock icon disguise** (Normal & Stealth icons configured independently), menu bar hiding, **click-through** + **hold-to-interact**, **brief hide**, panic hide hotkey, and silent auto-stop.
-- **Fully Customizable Floating Panel:** Fine-tune Dark/Light theme, opacity (`60%–100%`), independent Meeting & Captions font sizes, transcript/translation line counts, and minimum panel width.
+- **Fully Customizable Floating Overlays:** Fine-tune Dark/Light theme, opacity (`60%–100%`), **separate Meeting & Captions font sizes and transcript/translation line counts**, a shared **continuous translation flow** toggle (joining translated sentences inline with spacing instead of forced line breaks), speaker-clutter-free overlays, and minimum panel width.
 - **Built-In GitHub Auto-Updater *(New in v2.0)*:** Check for the latest GitHub Release manually or quietly on launch in **Settings → General**, with one-click download, **SHA-256 + `CFBundleIdentifier` + `codesign --verify --deep --strict`** validation, rollback-safe atomic `.app` swap, and automatic relaunch.
 
 <p align="center">
@@ -170,11 +171,11 @@ Review past calls or import local audio/video files in **History**. Click any ti
 
 ## 🚀 Get Started
 
-Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech `SpeechAnalyzer` and Apple Offline Translation require macOS 26.0+, with low-latency translation strategy on macOS 26.4+; macOS 15 supports MLX ASR, Nemotron Core ML, Whisper, all Cloud STT engines, Google / DeepL / Ollama / Google Live Translation, WebRTC AEC3, Micro-RAG, Auto-Updater, and Stealth Mode in full.)*
+Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech `SpeechAnalyzer` and Apple Offline Translation require macOS 26.0+, with low-latency translation strategy on macOS 26.4+; macOS 15 supports local **Hy-MT3 1.8B** Metal GPU translation, MLX ASR, Nemotron Core ML, Whisper, all Cloud STT engines, Google / DeepL / Ollama / Google Live Translation, WebRTC AEC3, Micro-RAG, Auto-Updater, and Stealth Mode in full.)*
 
 ### Option 1 · Download Prebuilt App *(Recommended — No Xcode needed)*
 
-1. Download `Meeting-Me-v2.0.2-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v2.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `/Applications`.
 3. Since the free open-source release is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS blocks the first launch, run once in Terminal:
 

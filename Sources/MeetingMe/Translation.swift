@@ -1,6 +1,136 @@
 import Foundation
+import MeetingMeRAG
 import NaturalLanguage
 import Translation
+
+enum HyMTLocal {
+    static let spec = LocalTranslationSpec.hyMT3Small
+
+    static var modelsRoot: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Meeting Me/Models/Translation", isDirectory: true)
+    }
+    static var modelURL: URL {
+        modelsRoot.appendingPathComponent(spec.localFileName)
+    }
+    static var runtimeBinaryURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Meeting Me/Runtime/embedding/llama-server")
+    }
+    static var isModelFileInstalled: Bool {
+        guard FileManager.default.fileExists(atPath: modelURL.path) else { return false }
+        let size = (try? modelURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        return size >= 1_000_000
+    }
+    static var isRuntimeInstalled: Bool {
+        FileManager.default.isExecutableFile(atPath: runtimeBinaryURL.path)
+    }
+    static var ready: Bool {
+        isModelFileInstalled && isRuntimeInstalled
+    }
+
+    static func targetLanguageName(_ code: String) -> String {
+        switch code {
+        case "zh-Hans", "zh", "zh-CN": return "Chinese (Simplified)"
+        case "zh-Hant", "zh-TW", "zh-HK": return "Chinese (Traditional)"
+        case "en", "en-US", "en-GB": return "English"
+        case "fr", "fr-FR": return "French"
+        case "es", "es-ES": return "Spanish"
+        case "ja", "ja-JP": return "Japanese"
+        case "ko", "ko-KR": return "Korean"
+        case "de", "de-DE": return "German"
+        default:
+            return Locale(identifier: "en").localizedString(forIdentifier: code)
+                ?? Locale(identifier: "en").localizedString(forLanguageCode: code.baseLanguage)
+                ?? code
+        }
+    }
+
+    static func chineseTargetLanguageName(_ code: String) -> String {
+        switch code {
+        case "zh-Hans", "zh", "zh-CN": return "简体中文"
+        case "zh-Hant", "zh-TW", "zh-HK": return "繁体中文"
+        case "en", "en-US", "en-GB": return "英语"
+        case "fr", "fr-FR": return "法语"
+        case "es", "es-ES": return "西班牙语"
+        case "ja", "ja-JP": return "日语"
+        case "ko", "ko-KR": return "韩语"
+        case "de", "de-DE": return "德语"
+        default:
+            return Locale(identifier: "zh-Hans").localizedString(forIdentifier: code)
+                ?? Locale(identifier: "zh-Hans").localizedString(forLanguageCode: code.baseLanguage)
+                ?? targetLanguageName(code)
+        }
+    }
+
+    private static func isLikelyChinese(_ text: String) -> Bool {
+        var hasHan = false
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0x3040...0x30FF).contains(v) { return false }
+            if (0x4E00...0x9FFF).contains(v) || (0x3400...0x4DBF).contains(v) { hasHan = true }
+        }
+        return hasHan
+    }
+
+    static func systemPrompt(for target: String, sourceText: String = "") -> String {
+        switch target {
+        case "zh-Hans", "zh", "zh-CN":
+            return "将以下文本翻译为中国大陆的简体中文，注意只需要输出翻译后的结果，不要额外解释："
+        case "zh-Hant", "zh-TW", "zh-HK":
+            return "将以下文本翻译为繁体中文，注意只需要输出翻译后的结果，不要额外解释："
+        default:
+            if isLikelyChinese(sourceText) {
+                return "将以下文本翻译为\(chineseTargetLanguageName(target))，注意只需要输出翻译后的结果，不要额外解释："
+            }
+            return "Translate the following segment into \(targetLanguageName(target)), without additional explanation."
+        }
+    }
+
+    static func cleanOutput(_ raw: String) -> String {
+        var cleaned = raw
+        for token in ["<｜hy_place▁holder▁no▁2｜>", "<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"] {
+            cleaned = cleaned.replacingOccurrences(of: token, with: "")
+        }
+        return cleaned.clean
+    }
+
+    static func warm() async throws {
+        guard ready else { return }
+        _ = try await LocalServerHost.shared.ensureRunning(slot: .translation, modelPath: modelURL.path)
+    }
+
+    static func translate(_ text: String, _ s: Settings) async throws -> String {
+        guard ready else {
+            throw Failure(tr(
+                "Hy-MT3 1.8B 尚未下载，请在「设置 → 翻译」点击下载模型。",
+                en: "Hy-MT3 1.8B is not downloaded yet. Download it in Settings → Translate.",
+                fr: "Hy-MT3 1.8B n'est pas encore téléchargé. Télécharge-le dans Réglages → Traduire.",
+                es: "Hy-MT3 1.8B aún no está descargado. Descárgalo en Ajustes → Traducir.",
+                in: s.resolvedLanguage))
+        }
+        let baseURL = try await LocalServerHost.shared.ensureRunning(slot: .translation, modelPath: modelURL.path)
+        let instruction = systemPrompt(for: s.target, sourceText: text)
+        let body: JSON = [
+            "model": spec.id,
+            "messages": [
+                ["role": "system", "content": instruction],
+                ["role": "user", "content": text],
+            ],
+            "temperature": 0.2,
+            "top_p": 0.8,
+            "top_k": 20,
+            "repeat_penalty": 1.05,
+            "max_tokens": 512,
+            "stop": ["<｜hy_place▁holder▁no▁2｜>", "<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"],
+            "stream": false,
+        ]
+        let json = try await HTTP.json(
+            baseURL.appendingPathComponent("v1/chat/completions").absoluteString,
+            body,
+            timeout: 20)
+        let content = ((json["choices"] as? [JSON])?.first?["message"] as? JSON)?["content"] as? String
+        return try nonempty(content.map(cleanOutput))
+    }
+}
 
 actor Offline {
     static let shared = Offline()
@@ -97,6 +227,8 @@ enum Translate {
                 "https://" + host + "/v2/translate", body, headers: ["Authorization": "DeepL-Auth-Key " + key],
                 timeout: 4)
             return try nonempty((json["translations"] as? [JSON])?.first?["text"] as? String)
+        case .hyMT:
+            return try await HyMTLocal.translate(text, s)
         case .ollama:
             let instruction = s.effectiveTranslationPrompt.replacingOccurrences(of: "{target}", with: s.target)
             let messages = [["role": "system", "content": instruction], ["role": "user", "content": text]]
