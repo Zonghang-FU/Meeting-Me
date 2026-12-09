@@ -111,6 +111,9 @@ struct ModelSettings: View {
     @State private var lists = [Provider: [String]]()
     @State private var pickingProvider: Provider?
     @State private var draggingRouteID: UUID?
+    @State private var dragVisualOffset: CGFloat = 0
+    @State private var dragSwapDelta: CGFloat = 0
+    @State private var rowHeight: CGFloat = 62
 
     private func hasKey(_ p: Provider) -> Bool {
         !Vault.read(p.rawValue).isEmpty
@@ -259,43 +262,82 @@ struct ModelSettings: View {
                                 .foregroundStyle(.tertiary)
                         }
 
-                        ForEach(visibleIDs, id: \.self) { id in
-                            if let idx = s.settings.routes.firstIndex(where: { $0.id == id }) {
-                                let route = s.settings.routes[idx]
-                                let rank = enabledOrder.firstIndex(of: id).map { $0 + 1 }
-                                let needsKey = !route.provider.allowsOptionalKey && !hasKey(route.provider)
-                                RouteRowCard(
-                                    route: $s.settings.routes[idx],
-                                    rank: rank,
-                                    needsKey: needsKey,
-                                    canMoveUp: visibleIDs.first != id,
-                                    canMoveDown: visibleIDs.last != id,
-                                    isDragging: draggingRouteID == id,
-                                    lang: l,
-                                    onMoveUp: { moveConfigured(id, -1) },
-                                    onMoveDown: { moveConfigured(id, 1) },
-                                    onRemove: { removeRoute(id) },
-                                    onPick: { pickingProvider = route.provider },
-                                    onOpenSecrets: onOpenSecrets
-                                )
-                                .onDrag {
-                                    draggingRouteID = id
-                                    return NSItemProvider(object: id.uuidString as NSString)
-                                }
-                                .onDrop(
-                                    of: [.plainText],
-                                    delegate: RouteReorderDropDelegate(
-                                        targetID: id,
-                                        draggingID: $draggingRouteID,
-                                        onReorder: { sourceID, targetID in
-                                            withAnimation(.snappy(duration: 0.18)) {
-                                                s.settings.reorderRoute(id: sourceID, to: targetID)
-                                            }
-                                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(visibleIDs, id: \.self) { id in
+                                if let idx = s.settings.routes.firstIndex(where: { $0.id == id }) {
+                                    let route = s.settings.routes[idx]
+                                    let rank = enabledOrder.firstIndex(of: id).map { $0 + 1 }
+                                    let needsKey = !route.provider.allowsOptionalKey && !hasKey(route.provider)
+                                    let isRowDragging = draggingRouteID == id
+                                    RouteRowCard(
+                                        route: $s.settings.routes[idx],
+                                        rank: rank,
+                                        needsKey: needsKey,
+                                        canMoveUp: visibleIDs.first != id,
+                                        canMoveDown: visibleIDs.last != id,
+                                        isDragging: isRowDragging,
+                                        lang: l,
+                                        onMoveUp: { withAnimation(.snappy(duration: 0.16)) { moveConfigured(id, -1) } },
+                                        onMoveDown: { withAnimation(.snappy(duration: 0.16)) { moveConfigured(id, 1) } },
+                                        onRemove: { removeRoute(id) },
+                                        onPick: { pickingProvider = route.provider },
+                                        onOpenSecrets: onOpenSecrets
                                     )
-                                )
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                                        if h > 30, draggingRouteID == nil, abs(rowHeight - h) > 0.5 { rowHeight = h }
+                                    }
+                                    .offset(y: isRowDragging ? dragVisualOffset : 0)
+                                    .zIndex(isRowDragging ? 10 : 0)
+                                    .gesture(
+                                        DragGesture(minimumDistance: 6, coordinateSpace: .named("routeReorderList"))
+                                            .onChanged { value in
+                                                if draggingRouteID != id {
+                                                    draggingRouteID = id
+                                                    dragSwapDelta = 0
+                                                }
+                                                let step = max(44, rowHeight + 10)
+                                                var offset = value.translation.height - dragSwapDelta
+                                                while true {
+                                                    let currentList = configuredRouteIDs
+                                                    guard let pos = currentList.firstIndex(of: id) else { break }
+                                                    if offset > step * 0.55, pos + 1 < currentList.count {
+                                                        let targetID = currentList[pos + 1]
+                                                        dragSwapDelta += step
+                                                        offset = value.translation.height - dragSwapDelta
+                                                        withAnimation(.snappy(duration: 0.16)) {
+                                                            s.settings.reorderRoute(id: id, to: targetID)
+                                                        }
+                                                    } else if offset < -step * 0.55, pos - 1 >= 0 {
+                                                        let targetID = currentList[pos - 1]
+                                                        dragSwapDelta -= step
+                                                        offset = value.translation.height - dragSwapDelta
+                                                        withAnimation(.snappy(duration: 0.16)) {
+                                                            s.settings.reorderRoute(id: id, to: targetID)
+                                                        }
+                                                    } else {
+                                                        break
+                                                    }
+                                                }
+                                                let finalList = configuredRouteIDs
+                                                let maxOvershoot = step * 0.35
+                                                if let pos = finalList.firstIndex(of: id) {
+                                                    if pos == 0 { offset = max(-maxOvershoot, offset) }
+                                                    if pos == finalList.count - 1 { offset = min(maxOvershoot, offset) }
+                                                }
+                                                dragVisualOffset = offset
+                                            }
+                                            .onEnded { _ in
+                                                withAnimation(.snappy(duration: 0.18)) {
+                                                    dragVisualOffset = 0
+                                                    dragSwapDelta = 0
+                                                    draggingRouteID = nil
+                                                }
+                                            }
+                                    )
+                                }
                             }
                         }
+                        .coordinateSpace(name: "routeReorderList")
                     }
                 }
 
@@ -316,10 +358,10 @@ struct ModelSettings: View {
             }
             .padding(22)
         }
-        .onHover { _ in
-            if NSEvent.pressedMouseButtons == 0, draggingRouteID != nil {
-                draggingRouteID = nil
-            }
+        .onDisappear {
+            draggingRouteID = nil
+            dragVisualOffset = 0
+            dragSwapDelta = 0
         }
         .sheet(item: $pickingProvider) { provider in
             ModelPickerSheet(
@@ -328,26 +370,6 @@ struct ModelSettings: View {
                 models: Binding(get: { lists[provider] ?? [] }, set: { lists[provider] = $0 })
             )
         }
-    }
-}
-
-private struct RouteReorderDropDelegate: DropDelegate {
-    let targetID: UUID
-    @Binding var draggingID: UUID?
-    let onReorder: (UUID, UUID) -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let sourceID = draggingID, sourceID != targetID else { return }
-        onReorder(sourceID, targetID)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggingID = nil
-        return true
     }
 }
 
@@ -430,14 +452,24 @@ private struct RouteRowCard: View {
         .padding(.horizontal, 13)
         .padding(.vertical, 10)
         .background(
-            route.enabled ? Color.jade.opacity(0.045) : Color.primary.opacity(0.025),
+            route.enabled ? Color.jade.opacity(isDragging ? 0.08 : 0.045) : Color.primary.opacity(isDragging ? 0.05 : 0.025),
             in: RoundedRectangle(cornerRadius: 11)
+        )
+        .background(
+            RoundedRectangle(cornerRadius: 11)
+                .fill(isDragging ? Color(nsColor: .controlBackgroundColor) : Color.clear)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 11).stroke(
-                route.enabled ? Color.jade.opacity(0.28) : Color.primary.opacity(0.08), lineWidth: 1)
+                isDragging
+                    ? Color.jade.opacity(0.65)
+                    : (route.enabled ? Color.jade.opacity(0.28) : Color.primary.opacity(0.08)),
+                lineWidth: isDragging ? 1.5 : 1)
         )
-        .opacity(isDragging ? 0.55 : 1)
+        .shadow(color: isDragging ? .black.opacity(0.18) : .clear, radius: isDragging ? 10 : 0, y: isDragging ? 4 : 0)
+        .scaleEffect(isDragging ? 1.012 : 1.0)
+        .animation(.snappy(duration: 0.14), value: isDragging)
+        .contentShape(RoundedRectangle(cornerRadius: 11))
     }
 }
 

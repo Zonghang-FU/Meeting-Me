@@ -175,7 +175,7 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.1-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.2-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
 3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
 

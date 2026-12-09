@@ -117,6 +117,9 @@ enum Page: Hashable { case home, documents, settings, history }
                     rag.refresh(settings: settings)
                 }
             }
+            if !settings.showsDocumentsTab && page == .documents {
+                page = .home
+            }
             if (settings.ragEmbeddingModel != oldValue.ragEmbeddingModel || settings.ragChunking != oldValue.ragChunking) && settings.ragModuleEnabled {
                 rag.refresh(settings: settings)
             }

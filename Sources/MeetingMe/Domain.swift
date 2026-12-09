@@ -540,6 +540,7 @@ struct Settings: Codable {
     var echoCancellation = false
     var autoStopMinutes = 5
     var ragModuleEnabled = false
+    var showDocumentsWhenRAGDisabled = true
     var ragEmbeddingModel = RAGCatalog.defaultLocalEmbedding
     var ragCustomLocalEmbeddingPath = ""
     var ragChunking = ChunkingConfig()
@@ -550,6 +551,7 @@ struct Settings: Codable {
     var autoCheckUpdates = true
     var localTranslationSoftLimit = 280
     var clampedLocalTranslationSoftLimit: Int { min(max(localTranslationSoftLimit, 120), 600) }
+    var showsDocumentsTab: Bool { ragModuleEnabled || showDocumentsWhenRAGDisabled }
     var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
     func effectiveFontSize(subtitles: Bool) -> Double { subtitles ? subtitleFontSize : fontSize }
     func effectiveLines(subtitles: Bool) -> Int { subtitles ? subtitleLines : lines }

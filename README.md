@@ -175,7 +175,7 @@ Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech
 
 ### Option 1 · Download Prebuilt App *(Recommended — No Xcode needed)*
 
-1. Download `Meeting-Me-v2.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v2.2-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `/Applications`.
 3. Since the free open-source release is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS blocks the first launch, run once in Terminal:
 

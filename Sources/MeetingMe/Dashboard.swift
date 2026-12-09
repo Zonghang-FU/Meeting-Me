@@ -74,7 +74,9 @@ struct Dashboard: View {
                 }.padding(.bottom, 24)
                 nav(.home, tr("会议", en: "Meeting", fr: "Réunion", es: "Reunión", in: l), "waveform")
                 nav(.history, tr("会议记录", en: "History", fr: "Historique", es: "Historial", in: l), "clock.arrow.circlepath")
-                nav(.documents, tr("文档", en: "Documents", fr: "Documents", es: "Documentos", in: l), "doc.text.magnifyingglass")
+                if s.settings.showsDocumentsTab {
+                    nav(.documents, tr("文档", en: "Documents", fr: "Documents", es: "Documentos", in: l), "doc.text.magnifyingglass")
+                }
                 nav(.settings, tr("设置", en: "Settings", fr: "Réglages", es: "Ajustes", in: l), "slider.horizontal.3")
                 Spacer()
                 Button {
@@ -247,8 +249,6 @@ struct Home: View {
                     Button(tr("设备与服务设置", en: "Audio & Service Settings", fr: "Audio et services", es: "Ajustes de audio y servicios", in: l)) { s.page = .settings }
                 }.font(.callout)
                 if s.settings.asr == .nemo { PreparationView(model: s.preparation, lang: l) }
-                if s.settings.asr.localModel != nil && !s.mlxStatus.isEmpty { Text(s.mlxStatus).font(.callout) }
-                if !s.hyMTStatus.isEmpty { Text(s.hyMTStatus).font(.callout) }
                 Divider()
                 if s.settings.ragModuleEnabled {
                     MeetingRAGSetupBar(s: s)

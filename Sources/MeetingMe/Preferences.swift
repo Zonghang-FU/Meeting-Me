@@ -127,10 +127,22 @@ struct Preferences: View {
                             tr("启用 RAG 知识库模块", en: "Enable RAG Knowledge Module", fr: "Activer le module RAG", es: "Activar módulo RAG", in: l),
                             isOn: $s.settings.ragModuleEnabled
                         )
+                        if !s.settings.ragModuleEnabled {
+                            Toggle(
+                                tr("在侧边栏显示「文档」", en: "Show \"Documents\" in Sidebar", fr: "Afficher « Documents » dans la barre latérale", es: "Mostrar «Documentos» en la barra lateral", in: l),
+                                isOn: $s.settings.showDocumentsWhenRAGDisabled
+                            )
+                            Text(tr(
+                                "关闭后将从左侧栏完全隐藏「文档」入口，彻底隐藏 RAG 功能。",
+                                en: "Turn off to completely hide the Documents tab from the sidebar.",
+                                fr: "Désactive pour masquer totalement l'onglet Documents de la barre latérale.",
+                                es: "Desactívalo para ocultar por completo la pestaña Documentos de la barra lateral.",
+                                in: l)).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     UpdateSettingsSection(s: s)
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1"
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.2"
                         LabeledContent("Meeting Me", value: "v\(version)")
                         Text("Zonghang FU   ·   Made with love in Paris")
                             .font(.caption)

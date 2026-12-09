@@ -1487,4 +1487,21 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(seen, ["Nous avons déployé davantage de places d'hébergement."])
         XCTAssertEqual(finals, ["译:Nous avons déployé davantage de places d'hébergement."])
     }
+
+    func testRAGSidebarVisibilityWhenDisabled() throws {
+        var s = Settings()
+        XCTAssertFalse(s.ragModuleEnabled)
+        XCTAssertTrue(s.showDocumentsWhenRAGDisabled)
+        XCTAssertTrue(s.showsDocumentsTab)
+
+        s.showDocumentsWhenRAGDisabled = false
+        XCTAssertFalse(s.showsDocumentsTab)
+
+        // Turning RAG back on always restores the Documents tab regardless of the disabled-state preference.
+        s.ragModuleEnabled = true
+        XCTAssertTrue(s.showsDocumentsTab)
+
+        s.ragModuleEnabled = false
+        XCTAssertFalse(s.showsDocumentsTab)
+    }
 }
