@@ -6,10 +6,18 @@ import NaturalLanguage
 /// always receive only one sentence at a time with ultra-low preview latency.
 struct TranslationSentenceStitcher {
     static let defaultMinSegmentChars = 20
-    static let maxOpenSentenceChars = 320
+    static let defaultSoftClauseLimit = 280
 
     private static let terminators: Set<Character> = [".", "!", "?", "。", "！", "？"]
+    private static let clauseBreakers: Set<Character> = [",", "，", ";", "；"]
     private static let closingWrappers: Set<Character> = ["\"", "'", "”", "’", ")", "）", "]", "】", "»", "」", "』"]
+
+    let softClauseLimit: Int
+    private var hardMaxOpenChars: Int { softClauseLimit * 2 }
+
+    init(softClauseLimit: Int = defaultSoftClauseLimit) {
+        self.softClauseLimit = max(80, softClauseLimit)
+    }
 
     /// Common English & French abbreviations that end with `.` but do not terminate a sentence.
     private static let nonTerminalAbbreviations: Set<String> = [
@@ -136,9 +144,78 @@ struct TranslationSentenceStitcher {
         return true
     }
 
+    private static func isClauseBreaker(in text: String, at index: String.Index) -> Bool {
+        let ch = text[index]
+        guard clauseBreakers.contains(ch) else { return false }
+        // Do not split inside decimal/grouped numbers like "12,9%" or "1,000".
+        if ch == ",", index > text.startIndex {
+            let prev = text[text.index(before: index)]
+            let nextIdx = text.index(after: index)
+            if nextIdx < text.endIndex, prev.isNumber, text[nextIdx].isNumber {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Splits overlong run-on text (`>= softLimit` chars without a period) at a comma/semicolon
+    /// (`,`, `，`, `;`, `；`), keeping the incomplete tail intact so it stitches with the next chunk.
+    /// Uses an invariant prefix window `[minSegmentChars ..< softLimit]` (or the first breaker after
+    /// `softLimit`) so cut points never shift as live partial text grows.
+    static func splitLongClause(
+        _ text: String,
+        softLimit: Int = defaultSoftClauseLimit,
+        minSegmentChars: Int = defaultMinSegmentChars
+    ) -> [String] {
+        let limit = max(minSegmentChars + 1, softLimit)
+        var remaining = text.clean
+        guard remaining.count >= limit else { return remaining.isEmpty ? [] : [remaining] }
+
+        var parts = [String]()
+        while remaining.count >= limit {
+            let windowEnd = remaining.index(remaining.startIndex, offsetBy: limit)
+            let minStart = remaining.index(remaining.startIndex, offsetBy: min(minSegmentChars, remaining.count))
+
+            var splitIdx: String.Index?
+            var cursor = windowEnd
+            while cursor > minStart {
+                cursor = remaining.index(before: cursor)
+                if isClauseBreaker(in: remaining, at: cursor) {
+                    splitIdx = cursor
+                    break
+                }
+            }
+            if splitIdx == nil {
+                var forward = windowEnd
+                while forward < remaining.endIndex {
+                    if isClauseBreaker(in: remaining, at: forward) {
+                        splitIdx = forward
+                        break
+                    }
+                    forward = remaining.index(after: forward)
+                }
+            }
+
+            guard let cut = splitIdx else { break }
+            let afterCut = remaining.index(after: cut)
+            let head = String(remaining[..<afterCut]).clean
+            let tail = String(remaining[afterCut...]).clean
+            if head.isEmpty || tail.isEmpty { break }
+            parts.append(head)
+            remaining = tail
+        }
+        if !remaining.isEmpty { parts.append(remaining) }
+        return parts
+    }
+
     /// Splits text into clean sentences using macOS `NLTokenizer(unit: .sentence)` while gluing back
-    /// common EN/FR abbreviations, ellipses, non-terminal breaks, and very short segments (`< minSegmentChars`).
-    static func splitSentences(_ text: String, minSegmentChars: Int = defaultMinSegmentChars) -> [String] {
+    /// common EN/FR abbreviations, ellipses, non-terminal breaks, and very short segments (`< minSegmentChars`),
+    /// then splitting any overlong unpunctuated clause (`>= softClauseLimit`) at `,` / `，` / `;` / `；`.
+    static func splitSentences(
+        _ text: String,
+        minSegmentChars: Int = defaultMinSegmentChars,
+        softClauseLimit: Int = defaultSoftClauseLimit
+    ) -> [String] {
         let trimmed = text
             .replacingOccurrences(of: "\r\n", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
@@ -153,7 +230,7 @@ struct TranslationSentenceStitcher {
             if !part.isEmpty { raw.append(part) }
             return true
         }
-        if raw.isEmpty { return [trimmed] }
+        if raw.isEmpty { return splitLongClause(trimmed, softLimit: softClauseLimit, minSegmentChars: minSegmentChars) }
 
         var merged = [String]()
         for seg in raw {
@@ -171,7 +248,15 @@ struct TranslationSentenceStitcher {
                 merged.append(seg)
             }
         }
-        return merged
+        var result = [String]()
+        for seg in merged {
+            if seg.count >= softClauseLimit {
+                result.append(contentsOf: splitLongClause(seg, softLimit: softClauseLimit, minSegmentChars: minSegmentChars))
+            } else {
+                result.append(seg)
+            }
+        }
+        return result
     }
 
     /// Consumes a live (`partial == true`) or finalized (`partial == false`) ASR line and returns
@@ -185,7 +270,7 @@ struct TranslationSentenceStitcher {
         if line.partial {
             inPartialUtterance = true
             let combined = openText.isEmpty ? incoming : Self.join(openText, incoming)
-            let segments = Self.splitSentences(combined)
+            let segments = Self.splitSentences(combined, softClauseLimit: softClauseLimit)
             guard !segments.isEmpty else { return [] }
 
             var output = [Line]()
@@ -232,7 +317,7 @@ struct TranslationSentenceStitcher {
         resetPartialState()
 
         let combined = openText.isEmpty ? incoming : Self.join(openText, incoming)
-        let segments = Self.splitSentences(combined)
+        let segments = Self.splitSentences(combined, softClauseLimit: softClauseLimit)
         guard !segments.isEmpty else {
             resetOpenCarry()
             return []
@@ -243,7 +328,7 @@ struct TranslationSentenceStitcher {
             remaining = Array(segments[prevCommittedCount...])
         } else {
             let tail = Self.sliceTail(combined, afterApproximateChars: prevCommittedChars)
-            remaining = tail.isEmpty ? [] : Self.splitSentences(tail)
+            remaining = tail.isEmpty ? [] : Self.splitSentences(tail, softClauseLimit: softClauseLimit)
         }
         guard !remaining.isEmpty else {
             resetOpenCarry()
@@ -260,7 +345,11 @@ struct TranslationSentenceStitcher {
         if let last = remaining.last {
             let isFirstOverall = (prevCommittedCount == 0 && remaining.count == 1)
             let pref = isFirstOverall ? (prevOpenTime ?? line.time) : line.time
-            if Self.isCompleteSentence(last) || last.count >= Self.maxOpenSentenceChars {
+            let endsAtClauseBreaker = last.last.map { Self.clauseBreakers.contains($0) } == true
+            if Self.isCompleteSentence(last)
+                || (endsAtClauseBreaker && last.count >= softClauseLimit)
+                || last.count >= hardMaxOpenChars
+            {
                 let t = commitTime(preferred: pref)
                 output.append(Line(time: t, speaker: line.speaker, text: last, partial: false))
                 resetOpenCarry()
@@ -304,7 +393,7 @@ struct TranslationSentenceStitcher {
     private let allowOfflineFallback: Bool
     private let stitchSentences: Bool
     private let stitchFlushSeconds: Double
-    private var stitcher = TranslationSentenceStitcher()
+    private var stitcher: TranslationSentenceStitcher
     private var stitchFlushTask: Task<Void, Never>?
     private var lastPreviewTranslation: (source: String, text: String)?
     private var offline = false, liveFailed = false, closing = false
@@ -322,13 +411,15 @@ struct TranslationSentenceStitcher {
         remote: @escaping TranslateCall = Translate.remote,
         allowOfflineFallback: Bool = SystemCapabilities.supportsHeadlessAppleTranslation,
         stitchSentences: Bool = false,
-        stitchFlushSeconds: Double = 3.5
+        stitchFlushSeconds: Double = 3.5,
+        stitchSoftClauseLimit: Int = TranslationSentenceStitcher.defaultSoftClauseLimit
     ) {
         self.settings = settings; self.output = output; self.notice = notice
         self.local = local; self.remote = remote
         self.allowOfflineFallback = allowOfflineFallback
         self.stitchSentences = stitchSentences
         self.stitchFlushSeconds = stitchFlushSeconds
+        self.stitcher = TranslationSentenceStitcher(softClauseLimit: stitchSoftClauseLimit)
         offline = settings.translator == .apple
     }
     func start() {

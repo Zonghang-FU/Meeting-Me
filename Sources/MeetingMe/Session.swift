@@ -87,7 +87,8 @@ enum Page: Hashable { case home, documents, settings, history }
                 || settings.micTranslator != oldValue.micTranslator
                 || settings.translateMic != oldValue.translateMic
                 || settings.source != oldValue.source
-                || settings.target != oldValue.target)
+                || settings.target != oldValue.target
+                || settings.localTranslationSoftLimit != oldValue.localTranslationSoftLimit)
                 && recording && !changing
             {
                 configureTranslation(resuming: true)
@@ -796,7 +797,8 @@ enum Page: Hashable { case home, documents, settings, history }
                         self.warn(src.label(in: self.lang) + " · " + message)
                     }
                 },
-                stitchSentences: useLocalStitch)
+                stitchSentences: useLocalStitch,
+                stitchSoftClauseLimit: options.clampedLocalTranslationSoftLimit)
             captions[src]?.start()
         }
     }

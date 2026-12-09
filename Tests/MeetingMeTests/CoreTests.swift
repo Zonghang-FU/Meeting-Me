@@ -1322,4 +1322,49 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(f2[0].time, 25.18)
         XCTAssertFalse(stitcher.hasOpenSentence)
     }
+    func testOverlongUnpunctuatedClauseSplitsAtCommaAndStitchesTailAcrossChunks() {
+        // Real 389-char French run-on chunk without periods ending mid-clause ("nous avons") + next chunk.
+        var stitcher = TranslationSentenceStitcher(softClauseLimit: 280)
+        let chunk3 = "Nos valeurs en Europe demeurent celles d'humanisme, de progrès, de respect, d'unité d'universelle, alors si j'avais un seul message aujourd'hui, c'est bien celui là nous n'avons pas le droit de nous résigner, nous n'avons pas le droit d'avoir moins d'énergie, moins d'ambition, moins de volonté, il y a huit ans, nous posions une vision claire, nous avons agi, nous avons rassemblé, nous avons"
+        let chunk4 = "des coalitions et de l'unité et cette Europe unie souveraine, démocratique a progressé durant ces huit années. Elle a su nous aider collectivement."
+
+        // Mid-stream partial crossing 280 chars commits the clause up to the comma inside [0..<280] immediately.
+        let mid = String(chunk3.prefix(295))
+        let p1 = stitcher.ingest(Line(time: 32.5, speaker: "对方 · 系统", text: mid, partial: true))
+        XCTAssertEqual(p1.count, 2)
+        XCTAssertFalse(p1[0].partial)
+        XCTAssertTrue(p1[0].text.hasSuffix(","))
+        XCTAssertLessThanOrEqual(p1[0].text.count, 280)
+        XCTAssertTrue(p1[1].partial)
+
+        // Chunk 3 finalizes: the already-committed prefix is NOT re-emitted, and the unfinished tail
+        // ending with "nous avons" stays in openText instead of being force-dumped.
+        let f3 = stitcher.ingest(Line(time: 32.5, speaker: "对方 · 系统", text: chunk3, partial: false))
+        XCTAssertEqual(f3.count, 1)
+        XCTAssertTrue(f3[0].partial)
+        XCTAssertTrue(f3[0].text.hasSuffix("nous avons"))
+        XCTAssertTrue(stitcher.hasOpenSentence)
+
+        // Chunk 4 stitches seamlessly onto "nous avons" and splits at the period cleanly.
+        let f4 = stitcher.ingest(Line(time: 57.6, speaker: "对方 · 系统", text: chunk4, partial: false))
+        XCTAssertEqual(f4.count, 2)
+        XCTAssertFalse(f4[0].partial)
+        XCTAssertTrue(f4[0].text.contains("nous avons des coalitions et de l'unité"))
+        XCTAssertTrue(f4[0].text.hasSuffix("durant ces huit années."))
+        XCTAssertFalse(f4[1].partial)
+        XCTAssertEqual(f4[1].text, "Elle a su nous aider collectivement.")
+        XCTAssertFalse(stitcher.hasOpenSentence)
+
+        // Decimal/numeric commas ("12,9%") are NOT treated as clause breakers, while Chinese "，" / "；" ARE.
+        let withDecimal = String(repeating: "a", count: 80) + " 12,9% " + String(repeating: "b", count: 30) + "; " + String(repeating: "c", count: 40)
+        let splitDec = TranslationSentenceStitcher.splitLongClause(withDecimal, softLimit: 100)
+        XCTAssertEqual(splitDec.count, 2)
+        XCTAssertTrue(splitDec[0].contains("12,9%"))
+        XCTAssertTrue(splitDec[0].hasSuffix(";"))
+
+        let zhClause = "我们在过去几年里持续投入基础设施建设，完成了多地多活灾备切换与自动化压测流程；接下来将重点优化本地模型的推理延迟与内存占用，并在下个月启动全面灰度发布"
+        let splitZh = TranslationSentenceStitcher.splitLongClause(zhClause, softLimit: 45)
+        XCTAssertGreaterThanOrEqual(splitZh.count, 2)
+        XCTAssertTrue(splitZh[0].hasSuffix("，") || splitZh[0].hasSuffix("；"))
+    }
 }

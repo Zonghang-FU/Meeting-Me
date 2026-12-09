@@ -4,11 +4,11 @@
 
 # Meeting Me
 
-**Votre copilote IA gratuit et 100 % local pour réunions sur Mac — natif en Swift, zéro abonnement !** ✨
+**Traduction bilingue locale ultra-performante & copilote IA natif Mac — 100 % Swift, zéro abonnement !** ✨
 
-Transcription en direct sur GPU · Sous-titres bilingues · Base documentaire Micro-RAG locale · Q&R IA contextuelles · Mises à jour automatiques 🚀
+Traduction locale quasi-humaine · Transcription GPU en direct · Micro-RAG local · Q&R avec recherche web · Alternative gratuite à Cluely 🚀
 
-**💸 0 $ d’abonnement · 🕵️ Mode discret gratuit · 📚 RAG local modulaire · ⚡ Minutes locales illimitées · 🔐 Clés dans le Trousseau macOS · 🌍 Interface & réponses en 4 langues**
+**🌍 Traduction locale quasi-humaine · 💸 0 $ d’abonnement · 🕵️ Mode discret gratuit · 📚 RAG local modulaire · 🌐 Recherche web en direct · ⚡ App Mac native ultra-légère**
 
 ![macOS](docs/images/badges/macos.svg)
 ![Swift](docs/images/badges/swift.svg)
@@ -27,7 +27,16 @@ Transcription en direct sur GPU · Sous-titres bilingues · Base documentaire Mi
 
 Suivez une réunion de deux heures en langue étrangère avec des sous-titres fluides, remontez dans la discussion si vous manquez une phrase et appuyez sur un raccourci quand vient votre tour de parler : Meeting Me exploite le fil complet de l’appel, interroge à la demande votre **base de connaissances Micro-RAG locale (documents + réunions passées)** et rédige une réponse naturelle prête à être prononcée 💬 En fin d’appel, l’audio multipiste, la transcription horodatée et le compte rendu restent sur votre Mac.
 
-**Tout peut tourner 100 % hors ligne gratuitement !** Associez **Apple Speech** ou **MLX sur GPU**, **Apple Traduction hors ligne**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** et **Ollama LLM** : zéro facture d’API, zéro quota mensuel, aucun bot dans vos appels. L’interface est traduite en **français, anglais, chinois simplifié et espagnol** (bascule automatiquement en **anglais** si la langue système n’est pas prise en charge), avec une langue de réponse IA (`{targetlanguage}`) indépendante.
+**Tout peut tourner 100 % hors ligne gratuitement !** Associez **Apple Speech** ou **MLX sur GPU**, **des modèles de traduction locaux dédiés (Ollama)** ou **Apple Traduction hors ligne**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** et **Ollama LLM** : zéro facture d’API, zéro quota mensuel, aucun bot dans vos appels. L’interface est traduite en **français, anglais, chinois simplifié et espagnol** (bascule automatiquement en **anglais** si la langue système n’est pas prise en charge), avec une langue de réponse IA (`{targetlanguage}`) indépendante.
+
+---
+
+## 🌍 Traduction bilingue locale ultra-performante — Loin devant Teams et Google Meet
+
+Les sous-titres intégrés de **Microsoft Teams**, **Google Meet** ou **Zoom** traduisent souvent mot à mot, coupent au milieu des phrases et accumulent de la latence. Meeting Me adopte un moteur de traduction locale profondément optimisé :
+
+- **Moteur de traduction en flux avec couture de phrases :** segmentation `NaturalLanguage` en temps réel, recollement automatique des fins de phrases coupées, protection des abréviations françaises/anglaises et **découpe configurable aux virgules/points-virgules** (`, ， ; ；`) sur les longs passages sans point tout en gardant la fin inachevée pour la segmenter avec la suite. Chaque phrase terminée se verrouille instantanément sans retraduction inutile, et l’aperçu en direct se concentre uniquement sur la **phrase en cours**.
+- **Qualité proche de la traduction humaine avec des moteurs locaux dédiés :** associez ce pipeline à des modèles spécialisés sous Ollama (**HY-MT3 1.8B / 7B** ~320 ms/phrase, **TranslateGemma 4B**), **Apple Traduction hors ligne** (macOS 26.0+) ou aux services cloud (**Google Live Translate**, **Google Translate**, **DeepL**) pour des sous-titres fluides et naturels **comparables à un traducteur humain**, 100 % privés et gratuits.
 
 ---
 
@@ -146,7 +155,7 @@ Nécessite un Mac **Apple Silicon** sous **macOS 15.0+ (Sequoia)**. *(Apple Spee
 
 ### Option 1 · Télécharger l’app prête à l’emploi *(sans Xcode)*
 
-1. Téléchargez `Meeting-Me-v2.0.1-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Téléchargez `Meeting-Me-v2.0.2-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Glissez `Meeting Me.app` dans `/Applications`.
 3. Cette version gratuite utilise une signature ad-hoc : si macOS bloque le premier lancement, exécutez une fois :
 

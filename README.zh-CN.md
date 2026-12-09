@@ -4,11 +4,11 @@
 
 # Meeting Me
 
-**你的免费、本地优先 Mac AI 会议助手 · 纯原生 Swift 打造，告别天价订阅！** ✨
+**超高性能本地双语实时翻译 & Mac 原生 AI 会议助手 · 纯血 Swift 打造，告别天价订阅！** ✨
 
-实时 GPU 转录 · 双语字幕 · 本地 Micro-RAG 文档知识库 · 懂上下文的会议问答 · 一键自动更新 🚀
+媲美人工的本地实时翻译 · GPU 流式转录 · 本地 Micro-RAG 知识库 · 联网上下文问答 · 免费 Cluely 替代方案 🚀
 
-**💸 $0 订阅 · 🕵️ 免费隐身模式 · 📚 独立模块 RAG · ⚡ 本地不限分钟 · 🔐 Keychain 钥匙串存密钥 · 🌍 中/英/法/西四语**
+**🌍 超高性能本地双语翻译 · 💸 $0 订阅 · 🕵️ 免费隐身模式 · 📚 独立模块 RAG · 🌐 联网实时问答 · ⚡ 小巧 Mac 原生**
 
 ![macOS](docs/images/badges/macos.svg)
 ![Swift](docs/images/badges/swift.svg)
@@ -27,7 +27,16 @@
 
 开一场两小时的全英文会议？边听边看顺滑的双语字幕，走神漏听随时往回翻！轮到你发言时，轻按快捷键，AI 自动结合完整会议上下文，并在你开启 **`📚 RAG`** 时检索你的**本地项目文档与历史会议知识库**，帮你组织好“直接能说出口”的自然回答 💬 散会之后，分轨录音、带时间戳的全文转录和结构化纪要全部稳稳留在你自己的 Mac 里。
 
-**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
+**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地专用翻译模型（Ollama）/ Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
+
+---
+
+## 🌍 超高性能本地双语实时翻译 —— 质量远超 Teams、Google Meet 等内置翻译
+
+主流会议软件（**Microsoft Teams**、**Google Meet**、**Zoom**）自带的实时翻译往往生硬直译、半句乱断、延迟高。Meeting Me 在翻译引擎层做了深度工程优化：
+
+- **深度优化的流式按句缝合翻译引擎：** 基于 macOS `NaturalLanguage` 实时分句、跨切片残尾自动粘合、英/法语缩写与短段防误切，以及**可自定义阈值的无句号长段逗号/分号（`, ， ; ；`）切分机制**（保留残尾继续与下一段粘合）。整条流式链路始终**只专注当前一句话**，已说完的句子即刻锁定不重复翻译，定稿零闪烁、超低延迟跳字。
+- **配合专用本地翻译模型，准确率接近人工翻译：** 结合本机 Ollama 专用翻译模型（如 **HY-MT3 1.8B / 7B** 热态仅 ~320ms/句、**TranslateGemma 4B**）、**Apple 离线翻译**（macOS 26.0+）或云端翻译（**Google Live Translate**、**Google 翻译**、**DeepL**），在极低硬件开销下即可输出自然连贯、**接近专业人工翻译水准**的双语实时字幕，且 100% 隐私本地可控、零月费。
 
 ---
 
@@ -165,7 +174,7 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.0.1-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.0.2-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
 3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
 

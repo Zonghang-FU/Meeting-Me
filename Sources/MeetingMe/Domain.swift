@@ -534,6 +534,8 @@ struct Settings: Codable {
     var ragIncludePastMeetings = false
     var ragDefaultOnInMeeting = false
     var autoCheckUpdates = true
+    var localTranslationSoftLimit = 280
+    var clampedLocalTranslationSoftLimit: Int { min(max(localTranslationSoftLimit, 120), 600) }
     var shouldSaveCurrentMeeting: Bool { mode != .listen || saveListenHistory }
     func effectiveFontSize(subtitles: Bool) -> Double { subtitles ? subtitleFontSize : fontSize }
     var translationVisible: Bool { windowTranslation && translatedLines > 0 && translator != .off }

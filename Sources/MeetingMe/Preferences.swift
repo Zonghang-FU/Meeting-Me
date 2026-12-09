@@ -130,7 +130,7 @@ struct Preferences: View {
                     }
                     UpdateSettingsSection(s: s)
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.1"
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.2"
                         LabeledContent("Meeting Me", value: "v\(version)")
                         Text("Zonghang FU   ·   Made with love in Paris")
                             .font(.caption)
@@ -603,6 +603,26 @@ struct TranslationSettings: View {
                     ForEach(Array(Set(languages + ["zh-Hans", "en", "fr", "es"])).sorted(), id: \.self) {
                         Text(L10n.languageName($0, in: l))
                     }
+                }
+                if s.settings.translator == .apple || s.settings.translator == .ollama
+                    || (s.settings.translator == .live && (s.settings.translateMic || s.settings.mode == .room)
+                        && (s.settings.micTranslator == .apple || s.settings.micTranslator == .ollama))
+                {
+                    Stepper(
+                        tr(
+                            "本地翻译无句号切分阈值：\(s.settings.localTranslationSoftLimit) 字符",
+                            en: "Local translation clause split threshold: \(s.settings.localTranslationSoftLimit) chars",
+                            fr: "Seuil de découpe sans point (local) : \(s.settings.localTranslationSoftLimit) car.",
+                            es: "Umbral de corte sin punto (local): \(s.settings.localTranslationSoftLimit) car.",
+                            in: l),
+                        value: $s.settings.localTranslationSoftLimit, in: 160...400, step: 10)
+                    Text(tr(
+                        "本地转录出现超长无句号文本时，超过该长度即在逗号/分号（, ， ; ；）处切出前段并保留残尾继续粘合；建议 260–300。",
+                        en: "When local ASR outputs long text without periods, splits at a comma/semicolon (, ， ; ；) past this limit and keeps the tail to stitch with the next chunk (recommended: 260–300).",
+                        fr: "Lorsque la transcription locale dépasse ce seuil sans point, coupe à une virgule/point-virgule (, ， ; ；) et conserve la fin pour la recoller au segment suivant (recommandé : 260–300).",
+                        es: "Si la transcripción local supera este límite sin punto, corta en una coma/punto y coma (, ， ; ；) y conserva el final para unirlo con el siguiente fragmento (recomendado: 260–300).",
+                        in: l))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if s.settings.translator == .live {
                     Accounts(s: s)
