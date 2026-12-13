@@ -144,7 +144,7 @@ struct Preferences: View {
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
                         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.2"
                         LabeledContent("Meeting Me", value: "v\(version)")
-                        Text("Zonghang FU   ·   Made with love in Paris")
+                        Text("Meeting Me")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

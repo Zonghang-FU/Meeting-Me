@@ -15,7 +15,7 @@ Double-click `dist/Meeting Me.app`. To inspect or edit source code in Xcode, ope
 # Optional: build in-process WebRTC AEC3 static library (requires Rust / cargo)
 ./scripts/build-aec3.sh
 
-# Build (auto-detects local signing cert; pass SIGN_IDENTITY=- for public ad-hoc builds)
+# Local build
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 swift test -j 6
@@ -156,5 +156,3 @@ MEETING_TEST_PCM=/absolute/path/sample.pcm MEETING_BENCH_PCM=/absolute/path/samp
 ```
 
 Debug builds also include an explicit local hardware smoke test (`CONFIGURATION=debug ./scripts/build.sh`). Launching `open -n "dist/Meeting Me.app" --args --local-audio-check /absolute/path/report.log` captures default mic and system audio for ~30s and writes a diagnostic report (supporting `--english`, `--screen-audio`, `--switch`, and `--compare-mics`), cleaning up temporary recordings afterward. Only run in environments where recording is permitted.
-
-Zonghang FU · Made with love in Paris

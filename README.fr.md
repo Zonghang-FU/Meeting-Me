@@ -156,13 +156,9 @@ Nécessite un Mac **Apple Silicon** sous **macOS 15.0+ (Sequoia)**. *(Apple Spee
 
 ### Option 1 · Télécharger l’app prête à l’emploi *(sans Xcode)*
 
-1. Téléchargez `Meeting-Me-v2.2-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Téléchargez `Meeting-Me-v2.2.1-macOS-arm64.dmg` (ou `.zip`) depuis [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Glissez `Meeting Me.app` dans `/Applications`.
-3. Cette version gratuite utilise une signature ad-hoc : si macOS bloque le premier lancement, exécutez une fois :
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
-```
+3. Ouvrez Meeting Me depuis Applications. La version 2.2.1 est signée avec Developer ID et notariée par Apple.
 
 ### Option 2 · Compiler depuis les sources
 
@@ -180,11 +176,3 @@ Voir [📖 GUIDE.fr.md](GUIDE.fr.md) pour les détails complets (Core ML, AEC3, 
 - **Trousseau macOS (Keychain) :** toutes les clés API et comptes de service Google Cloud sont chiffrés dans un coffre unique (`local.meetingme.desktop`), jamais en clair sur disque.
 - **Vos données restent chez vous :** `~/Documents/Meeting Me/{Settings, Meetings, Embedding}` — zéro télémétrie, aucun bot en réunion, et **arrêt synchrone de tous les processus locaux (`llama-server`, `mlx_worker.py`) dès la fermeture**.
 - Pensez à obtenir le consentement des participants et à respecter les règles de vos réunions, examens ou entretiens.
-
----
-
-<div align="center">
-
-**Zonghang FU** · Made with love in Paris ❤️
-
-</div>

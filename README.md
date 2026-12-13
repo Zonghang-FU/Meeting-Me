@@ -175,13 +175,9 @@ Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech
 
 ### Option 1 · Download Prebuilt App *(Recommended — No Xcode needed)*
 
-1. Download `Meeting-Me-v2.2-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v2.2.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `/Applications`.
-3. Since the free open-source release is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS blocks the first launch, run once in Terminal:
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
-```
+3. Open Meeting Me from Applications. Version 2.2.1 is signed with Developer ID and notarized by Apple.
 
 > Future updates can be installed directly from **Settings → General → Check for Updates** once the app is inside `/Applications`.
 
@@ -212,11 +208,3 @@ Read [📖 GUIDE.en.md](GUIDE.en.md) for Core ML builds, WebRTC AEC3 compilation
 - **100% Local Data Ownership:** Recordings, transcripts, summaries, and RAG vector stores live under `~/Documents/Meeting Me/{Settings, Meetings, Embedding}`. Zero telemetry, zero meeting bots.
 - **Zero Background Footprint on Quit:** Closing the main window when idle or quitting Meeting Me synchronously shuts down all local worker processes (`llama-server` and `mlx_worker.py`) — nothing stays running in the background.
 - Always obtain participant consent and follow your meeting, exam, or interview policies. For strictly offline use, review your primary/fallback engines, auto-summary, auto-update, and iCloud Drive sync settings.
-
----
-
-<div align="center">
-
-**Zonghang FU** · Made with love in Paris ❤️
-
-</div>

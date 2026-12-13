@@ -175,13 +175,9 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.2-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.2.1-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
-3. 由于免费开源发布包使用 ad-hoc 签名（未经过 Apple 付费公证），如果首次打开被 macOS 拦截，在终端执行一次：
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/Meeting Me.app"
-```
+3. 从「应用程序」打开 Meeting Me。2.2.1 版已使用 Developer ID 签名并通过 Apple 公证。
 
 > 移入 `/Applications` 后，后续版本可直接在 **「设置 → 通用 → 检查更新」** 中一键自动更新并重启。
 
@@ -212,11 +208,3 @@ open "dist/Meeting Me.app"
 - **100% 本地数据主权：** 录音、转录、纪要与 RAG 向量库均保存在 `~/Documents/Meeting Me/{Settings, Meetings, Embedding}`，零遥测、无会议机器人。
 - **退出零后台驻留：** 非会议状态下关闭主窗口或退出应用时，同步彻底终止所有本地推理子进程（`llama-server` 与 `mlx_worker.py`），绝不遗留后台常驻进程。
 - 开始前请确认参会者知情同意，并遵守会议、考试或面试规则。若追求 100% 离线，请同时检查主/备服务、自动总结、自动检查更新及 iCloud 文稿同步设置。
-
----
-
-<div align="center">
-
-**Zonghang FU** · Made with love in Paris ❤️
-
-</div>

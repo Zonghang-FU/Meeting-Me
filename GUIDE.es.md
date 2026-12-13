@@ -15,7 +15,7 @@ Haz doble clic en `dist/Meeting Me.app`. Para inspeccionar el código fuente en 
 # Opcional: compilar la librería estática WebRTC AEC3 integrada (requiere Rust / cargo)
 ./scripts/build-aec3.sh
 
-# Compilar (detecta automáticamente un certificado local; usa SIGN_IDENTITY=- para builds públicos ad-hoc)
+# Compilación local
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 swift test -j 6
@@ -122,5 +122,3 @@ MEETING_TEST_PCM=/absolute/path/sample.pcm MEETING_BENCH_PCM=/absolute/path/samp
 ```
 
 Las compilaciones Debug incluyen un diagnóstico de hardware explícito (`open -n "dist/Meeting Me.app" --args --local-audio-check /absolute/path/report.log`, con opciones `--english`, `--screen-audio`, `--switch` y `--compare-mics`). Úsalo solo en entornos donde esté permitido grabar.
-
-Zonghang FU · Made with love in Paris

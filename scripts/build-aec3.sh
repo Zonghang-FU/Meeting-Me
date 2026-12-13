@@ -13,6 +13,7 @@ out_dir="Vendor/AEC3"
 xcfw="$out_dir/MeetingMeAEC3.xcframework"
 
 mkdir -p "$out_dir"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=/src --remap-path-prefix=$HOME=/build"
 MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --release --manifest-path "$manifest" --target-dir "$target_dir"
 
 lib="$target_dir/release/libmeetingme_aec3.a"

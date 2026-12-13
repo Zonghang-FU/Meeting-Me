@@ -15,7 +15,7 @@
 # 可选，构建纯进程内 WebRTC AEC3 静态库（需要 Rust / cargo）
 ./scripts/build-aec3.sh
 
-# 构建（本机默认自动检测可用开发证书；公开发布请传 SIGN_IDENTITY=- 使用 ad-hoc 签名）
+# 本地构建
 ./scripts/build.sh
 open "dist/Meeting Me.app"
 swift test -j 6
@@ -156,5 +156,3 @@ MEETING_TEST_PCM=/absolute/path/sample.pcm MEETING_BENCH_PCM=/absolute/path/samp
 ```
 
 Debug 构建另有显式启用的本机诊断。可用 `CONFIGURATION=debug` 构建，注意构建脚本会更新 `dist` 内的应用包。运行 `open -n "dist/Meeting Me.app" --args --local-audio-check /absolute/path/report.log` 会实际采集默认麦克风和系统声音约 30 秒。默认系统法语、麦克风中文，可附加 `--english` 测试英语系统声道、`--screen-audio` 测试备用采集、`--switch` 延长至 60 秒手动切换耳机、`--compare-mics` 中途切换采集方式。正常完成后会清理临时会议，只留下统计报告。请在获准录音的环境使用。
-
-Zonghang FU · Made with love in Paris

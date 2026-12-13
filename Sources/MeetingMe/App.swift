@@ -612,7 +612,7 @@ final class FloatingPanel: NSPanel {
     @objc func about() {
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Meeting Me",
-            .credits: NSAttributedString(string: "Zonghang FU\nMade with love in paris"),
+            .credits: NSAttributedString(string: "Meeting Me"),
         ])
         protect()
     }
