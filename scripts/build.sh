@@ -13,7 +13,8 @@ stage=$(mktemp -d "$PWD/dist/.stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Meeting Me.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-cp Resources/{mlx_worker.py,download_qwen.py,qwen-models.json,Launch.icns} scripts/install-mlx.sh "$app/Contents/Resources/"
+cp Resources/{mlx_worker.py,download_qwen.py,qwen-models.json,cohere-transcribe-*.json,Launch.icns} scripts/install-mlx.sh "$app/Contents/Resources/"
+cp -R Resources/silero-vad-unified-v6.0.0.mlmodelc Resources/Silero-VAD-LICENSE.txt "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/"
 cp "$bin/MeetingMe" "$app/Contents/MacOS/"
 swift scripts/icon.swift "$stage/AppIcon.iconset"

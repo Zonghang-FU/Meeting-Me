@@ -89,6 +89,10 @@ enum ASR: String, CaseIterable, Codable {
         deepgram = "Deepgram", openai = "OpenAI Whisper", elevenlabs = "ElevenLabs",
         azure = "Azure Speech", ibmWatson = "IBM Watson", nvidiaRiva = "NVIDIA Riva",
         whisper = "本地 Whisper",
+        cohereMLXNano = "Cohere Transcribe 2.0 Nano (450M) · MLX 8bit",
+        cohereMLX = "Cohere Transcribe 2.0 (2B) · MLX 6bit",
+        cohereNano = "Cohere Transcribe 2.0 Nano (450M) · Core ML",
+        cohere = "Cohere Transcribe 2.0 (2B) · Core ML",
         nemo = "Nemotron 3.5 · Core ML", mlx = "Nemotron 3.5 · MLX",
         qwenSmall = "Qwen3-ASR 0.6B · MLX", qwenLarge = "Qwen3-ASR 1.7B · MLX"
     func title(in lang: AppLanguage) -> String {
@@ -98,7 +102,7 @@ enum ASR: String, CaseIterable, Codable {
     }
 }
 enum Translator: String, CaseIterable, Codable {
-    case apple = "Apple 离线", hyMT = "Hy-MT3 1.8B", live = "Google Live Translate", google = "Google 翻译",
+    case afm = "Apple Foundation Models", apple = "Apple 离线", hyMT = "Hy-MT3 1.8B", live = "Google Live Translate", google = "Google 翻译",
         deepl = "DeepL", ollama = "Ollama", off = "关闭"
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -113,6 +117,7 @@ enum Translator: String, CaseIterable, Codable {
     func title(in lang: AppLanguage) -> String {
         switch self {
         case .apple: return tr("Apple 离线", en: "Apple Offline", fr: "Apple hors ligne", es: "Apple sin conexión", in: lang)
+        case .afm: return rawValue
         case .hyMT: return "Hy-MT3 1.8B"
         case .live: return "Google Live Translate"
         case .google: return tr("Google 翻译", en: "Google Translate", fr: "Google Traduction", es: "Google Traductor", in: lang)
@@ -121,8 +126,8 @@ enum Translator: String, CaseIterable, Codable {
         case .off: return tr("关闭", en: "Off", fr: "Désactivé", es: "Desactivado", in: lang)
         }
     }
-    var isLocalEngine: Bool { self == .apple || self == .hyMT || self == .ollama }
-    var usesSourceLanguage: Bool { self != .hyMT && self != .ollama }
+    var isLocalEngine: Bool { self == .afm || self == .apple || self == .hyMT || self == .ollama }
+    var usesSourceLanguage: Bool { self != .afm && self != .hyMT && self != .ollama }
 }
 enum Provider: String, CaseIterable, Codable {
     case openai = "OpenAI"
@@ -407,11 +412,21 @@ enum SystemCapabilities {
     }
 }
 extension ASR {
-    var isLocal: Bool { self == .apple || self == .nemo || localModel != nil }
+    var isCohereCoreML: Bool { self == .cohere || self == .cohereNano }
+    var nonStreamingProfile: NonStreamingASR.Profile? {
+        switch self {
+        case .cohereMLXNano: return .init(firstMS: 700, intervalMS: 450, cooldownMS: 65, wordTimestamps: true)
+        case .cohereMLX: return .init(firstMS: 700, intervalMS: 650, cooldownMS: 65, wordTimestamps: true)
+        case .cohereNano: return .init(firstMS: 800, intervalMS: 700, cooldownMS: 150, wordTimestamps: false)
+        case .cohere: return .init(firstMS: 800, intervalMS: 1500, cooldownMS: 150, wordTimestamps: false)
+        default: return nil
+        }
+    }
+    var isLocal: Bool { isCohereCoreML || self == .apple || self == .nemo || localModel != nil }
     var isOnlineService: Bool { !isLocal }
     static let onlineChoices = ASR.allCases.filter(\.isOnlineService)
     var isSupportedOnCurrentOS: Bool {
-        self != .apple || SystemCapabilities.supportsAppleSpeechAnalyzer
+        (!isCohereCoreML || Nemo.available) && (self != .apple || SystemCapabilities.supportsAppleSpeechAnalyzer)
     }
     static var availableCases: [ASR] {
         allCases.filter(\.isSupportedOnCurrentOS)
@@ -430,13 +445,13 @@ extension ASR {
 }
 extension Translator {
     var isSupportedOnCurrentOS: Bool {
-        self != .apple || SystemCapabilities.supportsHeadlessAppleTranslation
+        (self != .apple && self != .afm) || SystemCapabilities.supportsHeadlessAppleTranslation
     }
     static var availableCases: [Translator] {
         allCases.filter(\.isSupportedOnCurrentOS)
     }
     static var availableMicChoices: [Translator] {
-        [Translator.apple, .hyMT, .google, .deepl, .ollama].filter(\.isSupportedOnCurrentOS)
+        [Translator.apple, .afm, .hyMT, .google, .deepl, .ollama].filter(\.isSupportedOnCurrentOS)
     }
     static func defaultEngine(
         supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation
@@ -449,6 +464,8 @@ extension Translator {
         supportsHeadlessTranslation ? .apple : .google
     }
 }
+enum TranslationLayout { case separateLines, threeSpaces, natural }
+
 struct Settings: Codable {
     var uiLanguage = AppLanguage.system
     var replyLanguage = ""
@@ -473,8 +490,21 @@ struct Settings: Codable {
     var display: UInt32 = 0
     var opacity = 0.84, stealth = false, lines = 3, translatedLines = 2, silence = 20, fontSize = 15.0
     var subtitleFontSize = 15.0, subtitleLines = 3, subtitleTranslatedLines = 2
-    var translationLineBreaks = true
+    var translationLineBreaks = true, translationWideSpacing = true
+    var translationLayout: TranslationLayout {
+        translationLineBreaks ? .separateLines : (translationWideSpacing ? .threeSpaces : .natural)
+    }
+    var nonStreamingVAD = false
+    var nonStreamingSegmentSeconds = NonStreamingASR.defaultSeconds
+    var liveASRProfile: NonStreamingASR.Profile? {
+        guard var profile = asr.nonStreamingProfile else { return nil }
+        profile.useVAD = nonStreamingVAD
+        profile.segmentSeconds = NonStreamingASR.clampedSeconds(nonStreamingSegmentSeconds)
+        return profile
+    }
     var autoSummary = true
+    var useAFMSummary = false
+    var hasSummaryModel: Bool { useAFMSummary || !enabledRoutes.isEmpty }
     var translateMic = false, showMic = true, light = false, originalImage = false
     var primaryAccount = 0, useScreenAudio = false
     var hotkeys = [String: Int]()
@@ -519,6 +549,7 @@ struct Settings: Codable {
         supportsHeadlessTranslation: Bool = SystemCapabilities.supportsHeadlessAppleTranslation,
         nemoAvailable: Bool = Nemo.available
     ) {
+        nonStreamingSegmentSeconds = NonStreamingASR.clampedSeconds(nonStreamingSegmentSeconds)
         if !supportsAppleSpeech {
             if asr == .apple {
                 asr = ASR.defaultEngine(supportsAppleSpeech: false, nemoAvailable: nemoAvailable)
@@ -697,7 +728,7 @@ struct Settings: Codable {
         hasSecret: (String) -> Bool = { !Vault.read($0).isEmpty },
         hasGoogleServiceAccount: Bool? = nil
     ) -> [ASR] {
-        var result = ASR.allCases.filter { $0.isLocal && ($0 != .apple || supportsAppleSpeech) }
+        var result = ASR.allCases.filter { $0.isLocal && (!$0.isCohereCoreML || Nemo.available) && ($0 != .apple || supportsAppleSpeech) }
         for engine in ASR.onlineChoices {
             if enabledOnlineASR.contains(engine),
                 isOnlineASRConfigured(engine, hasSecret: hasSecret, hasGoogleServiceAccount: hasGoogleServiceAccount)

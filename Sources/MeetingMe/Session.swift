@@ -48,7 +48,7 @@ struct InactivityAutoStop {
 
 enum Page: Hashable { case home, documents, settings, history }
 @MainActor final class Session: ObservableObject {
-    @Published var settings = Settings() {
+    @Published var settings: Settings {
         didSet {
             persist { try Store.save(settings, to: Store.preferences) }
             if settings.uiLanguage != oldValue.uiLanguage {
@@ -58,10 +58,13 @@ enum Page: Hashable { case home, documents, settings, history }
                 windows?.updateLanguage()
             }
             if settings.mode != oldValue.mode || settings.showMic != oldValue.showMic { sourceCache = nil }
-            if settings.translationLineBreaks != oldValue.translationLineBreaks { targetCache = nil }
+            if settings.translationLayout != oldValue.translationLayout { targetCache = nil }
             if settings.stealth != oldValue.stealth { windows?.privacy() }
             if settings.asr == .nemo && oldValue.asr != .nemo { preparation.prepare() }
-            if settings.asr != oldValue.asr { prepareMLX() }
+            if settings.asr != oldValue.asr {
+                CohereDownload.shared.select(settings.asr)
+                prepareMLX()
+            }
             if settings.translator != oldValue.translator
                 || settings.micTranslator != oldValue.micTranslator
                 || settings.translateMic != oldValue.translateMic
@@ -146,6 +149,7 @@ enum Page: Hashable { case home, documents, settings, history }
     @Published var pending = [Source: Line]() { didSet { sourceCache = nil } }
     @Published var translating = [Source: Line]() { didSet { targetCache = nil } }
     @Published var collapsed = false { didSet { windows?.sizePanels() } }
+    @Published var subtitleControls = SubtitleControls()
     @Published var passThrough = false
     @Published var webSearch = false
     @Published var ragSearch = false
@@ -155,6 +159,8 @@ enum Page: Hashable { case home, documents, settings, history }
     @Published var banner = ""
     let preparation = ModelPreparation()
     @Published private(set) var mlxStatus = ""
+    @Published var showMLXUpgrade = MLXSpeech.needsUpgrade(at: MLXSpeech.runtime)
+    @Published private(set) var upgradingMLX = false
     @Published private(set) var managingModel: LocalModel?
     @Published private(set) var modelStage = ""
     @Published private(set) var modelMessage = ""
@@ -166,7 +172,7 @@ enum Page: Hashable { case home, documents, settings, history }
     @Published private(set) var hyMTInstalled = HyMTLocal.ready
     private var hyMTDownloadTask: Task<Void, Never>?
     private var hyMTPrepareID = UUID()
-    var managingAnyModel: Bool { managingModel != nil || managingHyMT }
+    var managingAnyModel: Bool { managingModel != nil || managingHyMT || upgradingMLX }
     var lang: AppLanguage { settings.resolvedLanguage }
     var usesHyMTTranslator: Bool {
         settings.translator == .hyMT
@@ -245,8 +251,29 @@ enum Page: Hashable { case home, documents, settings, history }
             }
         }
     }
+    func upgradeMLX() {
+        guard !active, !changing, !importing, !managingAnyModel else { return }
+        showMLXUpgrade = false
+        upgradingMLX = true
+        modelMessage = ""
+        mlxStatus = tr("正在升级 MLX 转录环境…", en: "Updating MLX speech runtime…",
+                       fr: "Mise à jour du moteur MLX…", es: "Actualizando MLX…", in: lang)
+        Task {
+            do {
+                try await MLXSpeech.upgradeRuntime()
+                flash(tr("MLX 转录环境已升级", en: "MLX speech runtime updated",
+                         fr: "Moteur MLX mis à jour", es: "MLX actualizado", in: lang))
+            } catch {
+                modelMessage = error.localizedDescription
+                warn(modelMessage)
+            }
+            upgradingMLX = false
+            mlxStatus = ""
+            if settings.asr.localModel != nil { prepareMLX() }
+        }
+    }
     func manage(_ model: LocalModel, remove: Bool) {
-        guard !active, !changing, !importing, managingModel == nil else { return }
+        guard !active, !changing, !importing, managingModel == nil, !upgradingMLX else { return }
         managingModel = model
         modelMessage = ""
         modelStage = remove
@@ -277,21 +304,21 @@ enum Page: Hashable { case home, documents, settings, history }
     }
     private var preparationID = UUID()
     func prepareMLX() {
+        guard !upgradingMLX else { return }
         let token = UUID()
         preparationID = token
-        mlxStatus = ""
-        guard let model = settings.asr.localModel, model.installed else {
-            Task { for item in LocalModel.allCases { await MLXSpeech.worker(item).unload() } }
-            return
-        }
-        mlxStatus = tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + settings.asr.title(in: lang)
+        let model = settings.asr.localModel.flatMap { $0.installed ? $0 : nil }
+        mlxStatus = model == nil ? "" :
+            tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + settings.asr.title(in: lang)
         Task {
-            guard preparationID == token else { return }
             defer { if preparationID == token { mlxStatus = "" } }
+            for item in LocalModel.allCases where item != model {
+                guard preparationID == token else { return }
+                if active || importing { break }
+                await MLXSpeech.worker(item).unload()
+            }
+            guard preparationID == token, let model else { return }
             do {
-                if !active && !importing {
-                    for item in LocalModel.allCases where item != model { await MLXSpeech.worker(item).unload() }
-                }
                 try await MLXSpeech.worker(model).warm(model)
             } catch {
                 if preparationID == token {
@@ -408,21 +435,60 @@ enum Page: Hashable { case home, documents, settings, history }
     private var changeObserver: NSObjectProtocol?
     // Audio meters update continuously. Only rebuild a caption history when its text changes.
     private var sourceCache: String?, targetCache: String?
+    // Presentation only. Never persist layout decisions in the transcript or its export.
+    private var continuousLines = Set<UUID>()
+    static func overlayTranscript(_ lines: [Line], continuous: Set<UUID>) -> String {
+        guard !continuous.isEmpty else { return lines.map(\.text).joined(separator: "\n") }
+        var result = ""
+        var previousSpeaker: String?
+        for line in lines {
+            let inline = continuous.contains(line.id)
+            let value = inline && line.text.contains(where: \.isNewline)
+                ? line.text.split(whereSeparator: \.isNewline).map { String($0).clean }.joined(separator: " ") : line.text
+            if !result.isEmpty {
+                if inline && previousSpeaker == line.speaker {
+                    if let left = result.last, let right = value.first,
+                       TranslationSentenceStitcher.needsSpace(between: left, and: right) {
+                        result.append(" ")
+                    }
+                } else {
+                    result.append("\n")
+                }
+            }
+            result += value
+            previousSpeaker = inline ? line.speaker : nil
+        }
+        return result
+    }
     var sourceText: String {
         if let sourceCache { return sourceCache }
-        let text = visibleLines.map(\.text)
-            .joined(separator: "\n")
+        let text = Self.overlayTranscript(visibleLines, continuous: continuousLines)
         sourceCache = text
         return text
     }
     var targetText: String {
         if let targetCache { return targetCache }
-        let items = ordered(translations + Array(translating.values)).map { line in
-            settings.translationLineBreaks
-                ? line.text
-                : line.text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ").clean
-        }.filter { !$0.isEmpty }
-        let text = items.joined(separator: settings.translationLineBreaks ? "\n" : "    ")
+        let layout = settings.translationLayout
+        let items = ordered(translations + Array(translating.values))
+        var text = ""
+        if layout == .separateLines {
+            text = items.lazy.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n")
+        } else {
+            for line in items {
+                for part in line.text.split(whereSeparator: \.isNewline) {
+                    let value = part.trimmingCharacters(in: .whitespaces)
+                    guard let first = value.first else { continue }
+                    if let last = text.last {
+                        if layout == .threeSpaces {
+                            text += "   "
+                        } else if TranslationSentenceStitcher.needsSpace(between: last, and: first) {
+                            text.append(" ")
+                        }
+                    }
+                    text += value
+                }
+            }
+        }
         targetCache = text
         return text
     }
@@ -448,18 +514,20 @@ enum Page: Hashable { case home, documents, settings, history }
     var timeline: [Line] { ordered(lines + Array(pending.values)) }
     var busy: Bool { !progress.isEmpty }
     init() {
-        if FileManager.default.fileExists(atPath: Store.preferences.path) {
-            do { settings = try Store.settings() } catch {
-                warn(tr("无法读取设置 · ", en: "Failed to load settings · ", fr: "Impossible de lire les réglages · ", es: "No se pudieron cargar los ajustes · ") + error.localizedDescription)
-            }
-        }
+        let startup = Store.startupSettings()
+        settings = startup.settings
         L10n.current = settings.resolvedLanguage
+        if let error = startup.error {
+            warn(tr("无法读取设置，已开启隐身模式 · ", en: "Settings unavailable. Stealth mode enabled · ",
+                    fr: "Réglages indisponibles. Mode discret activé · ", es: "Ajustes no disponibles. Modo oculto activado · ") + error.localizedDescription)
+        }
         changeObserver = NotificationCenter.default.addObserver(forName: .routeChanged, object: nil, queue: .main) {
             [weak self] note in
             guard let text = note.object as? String else { return }
             Task { @MainActor in self?.flash(text) }
         }
         if settings.asr == .nemo { preparation.prepare() }
+        CohereDownload.shared.select(settings.asr)
         if settings.asr.localModel != nil { prepareMLX() }
         if usesHyMTTranslator && HyMTLocal.ready { prepareHyMT() }
         if let d = try? Store.load(Meeting.self, Store.draft) { draft = d }
@@ -564,6 +632,7 @@ enum Page: Hashable { case home, documents, settings, history }
     }
     func open(_ m: Meeting) {
         guard !active, !changing else { return }
+        continuousLines.removeAll()
         cancelQuestion(); savingCurrentMeeting = true; webSearch = false; ragSearch = false; meeting = m; question = ""
         lines = Store.transcript(m); translations = ordered(Store.rows(Line.self, "translations", m))
         replies = Store.rows(Reply.self, "answers", m); pending = [:]; translating = [:]; page = .history;
@@ -626,6 +695,7 @@ enum Page: Hashable { case home, documents, settings, history }
             if shouldSave {
                 do { try Store.create(&m) } catch { warn(error.localizedDescription); return }
             }
+            continuousLines.removeAll()
             cancelQuestion(); meeting = m; lines = []; translations = []; replies = []; pending = [:];
             translating = [:]; question = ""
             recording = true; windows?.registerShortcuts()
@@ -920,8 +990,17 @@ enum Page: Hashable { case home, documents, settings, history }
         let line = Line(
             id: prior?.id ?? UUID(), time: max(0, time), speaker: m.mode.speaker(src, in: lang), text: text.clean,
             partial: !final)
+        let backend = currentASR[src] ?? settings.asr
+        if backend.nonStreamingProfile != nil && !line.text.isEmpty {
+            continuousLines.insert(line.id)
+        } else {
+            continuousLines.remove(line.id)
+        }
         pending[src] = final || line.text.isEmpty ? nil : line
-        guard !line.text.isEmpty else { return }
+        guard !line.text.isEmpty else {
+            if prior != nil, captions[src]?.withdrawPreview() == true { translating[src] = nil }
+            return
+        }
         noteActivity()
         if final {
             lines.append(line)
@@ -936,7 +1015,7 @@ enum Page: Hashable { case home, documents, settings, history }
             translated.time = max(translationStart, time)
         }
         guard translated.time >= translationStart, !translated.text.isEmpty else { return }
-        captions.accept(translated)
+        captions.accept(translated, engine: backend)
     }
     private func caption(_ src: Source, _ text: String, _ time: Double, _ final: Bool) {
         guard let m = meeting, !text.clean.isEmpty else { return }
@@ -1003,7 +1082,7 @@ enum Page: Hashable { case home, documents, settings, history }
                     rag.syncPastMeetings(settings: settings, activeMeetingID: nil, quiet: true)
                 }
                 if settings.autoSummary && !lines.isEmpty
-                    && settings.routes.contains(where: { $0.enabled && !$0.model.clean.isEmpty })
+                    && settings.hasSummaryModel
                 {
                     if busy { summaryPending = true } else { ask(.summary) }
                 }
@@ -1095,10 +1174,17 @@ enum Page: Hashable { case home, documents, settings, history }
                 }
                 try Task.checkCancellation()
                 guard requestID == token, meeting?.id == m.id else { return }
-                let (answer, model) = try await Models.answer(s, prompt, jpeg, webSearch: useWebSearch) { status in
+                let update: @MainActor (String) -> Void = { status in
                     if self.requestID == token {
                         self.progress = status; if L10n.isSwitchMessage(status) { self.flash(status) }
                     }
+                }
+                let answer: String, model: String
+                if action == .summary && s.useAFMSummary {
+                    model = Translator.afm.rawValue
+                    answer = try await AFM.summary(prompt, settings: s, progress: update)
+                } else {
+                    (answer, model) = try await Models.answer(s, prompt, jpeg, webSearch: useWebSearch, progress: update)
                 }
                 guard requestID == token, meeting?.id == m.id else { return }
                 var tags = [model]

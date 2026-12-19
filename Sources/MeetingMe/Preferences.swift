@@ -142,8 +142,7 @@ struct Preferences: View {
                     }
                     UpdateSettingsSection(s: s)
                     Section(tr("关于", en: "About", fr: "À propos", es: "Acerca de", in: l)) {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.2"
-                        LabeledContent("Meeting Me", value: "v\(version)")
+                        LabeledContent("Meeting Me", value: "v\(s.updater.currentVersion)")
                         Text("Meeting Me")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -308,8 +307,10 @@ struct SpeechSettings: View {
                 switch s.settings.asr {
                 case .whisper:
                     TextField(tr("whisper.cpp 服务地址", en: "whisper.cpp Server URL", fr: "URL du serveur whisper.cpp", es: "URL del servidor whisper.cpp", in: l), text: $s.settings.whisper)
-                case .mlx, .qwenSmall, .qwenLarge:
+                case .mlx, .qwenSmall, .qwenLarge, .cohereMLX, .cohereMLXNano:
                     if let model = s.settings.asr.localModel { MLXControls(s: s, model: model) }
+                case .cohere, .cohereNano:
+                    CohereControls(engine: s.settings.asr, lang: l).id(s.settings.asr)
                 case .nemo:
                     PreparationView(model: s.preparation, controls: true, lang: l)
                 case .soniox:
@@ -423,6 +424,9 @@ struct SpeechSettings: View {
                     .fixedSize()
                 }
             }
+            if s.settings.recognitionOrder.contains(where: { $0.nonStreamingProfile != nil }) {
+                LiveSegmentationControls(s: s)
+            }
             if (SystemCapabilities.supportsAppleSpeechAnalyzer && s.settings.asr != .apple) || !s.settings.asr.isLocal {
                 Section(tr("备用转录", en: "Fallback Transcription", fr: "Transcription de secours", es: "Transcripción de respaldo", in: l)) {
                     if !s.settings.asr.isLocal {
@@ -430,6 +434,9 @@ struct SpeechSettings: View {
                             ForEach(ASR.availableLocalChoices, id: \.self) { Text($0.title(in: l)).tag($0) }
                         }
                         if let model = s.settings.backupASR.localModel { MLXControls(s: s, model: model) }
+                        if s.settings.backupASR.isCohereCoreML {
+                            CohereControls(engine: s.settings.backupASR, lang: l).id(s.settings.backupASR)
+                        }
                         if s.settings.backupASR == .nemo { PreparationView(model: s.preparation, controls: true, lang: l) }
                     }
                     if SystemCapabilities.supportsAppleSpeechAnalyzer {
@@ -506,6 +513,33 @@ struct SpeechSettings: View {
             }
     }
 }
+private struct LiveSegmentationControls: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        let seconds = s.settings.nonStreamingSegmentSeconds
+        Section(tr("非流式模型 · 实时断句", en: "Live Segmentation · Non-streaming Models",
+                   fr: "Découpage en direct · Modèles non streaming", es: "Segmentación en vivo · Modelos no continuos", in: l)) {
+            Toggle(tr("人声检测（Silero VAD）", en: "Voice activity detection (Silero VAD)",
+                      fr: "Détection de la voix (Silero VAD)", es: "Detección de voz (Silero VAD)", in: l),
+                   isOn: $s.settings.nonStreamingVAD)
+            Text(tr("开启后在本机结合人声、转录变化和句末标点判断停顿。关闭时按音量检测停顿。",
+                    en: "Uses on-device speech detection, transcript changes and punctuation. When off, pauses are detected by volume.",
+                    fr: "Combine la voix, les révisions du texte et la ponctuation sur cet appareil. Si désactivé, le volume détermine les pauses.",
+                    es: "Combina voz, cambios del texto y puntuación en el dispositivo. Si se desactiva, las pausas se detectan por volumen.", in: l))
+                .font(.caption).foregroundStyle(.secondary)
+            Stepper(tr("最长片段 \(seconds) 秒", en: "Maximum segment length \(seconds) s",
+                       fr: "Durée maximale du segment \(seconds) s", es: "Duración máxima del segmento \(seconds) s", in: l),
+                    value: $s.settings.nonStreamingSegmentSeconds, in: NonStreamingASR.segmentRange)
+            Text(tr("连续讲话时优先在句末切段，达到上限后强制切段。仅用于非流式模型的实时转录，不影响导入录音。",
+                    en: "Prefers sentence boundaries and splits at the limit. Only applies to live use of non-streaming models. Imported audio is unaffected.",
+                    fr: "Privilégie la fin des phrases et coupe à la limite. Seulement en direct pour les modèles non streaming, sans effet sur les imports.",
+                    es: "Prioriza el final de la frase y corta al llegar al límite. Solo se aplica a modelos no continuos en vivo, sin afectar a los archivos importados.", in: l))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct MLXControls: View {
     @ObservedObject var s: Session
     let model: LocalModel
@@ -520,10 +554,14 @@ struct MLXControls: View {
             if model.installed {
                 Text(tr("已安装", en: "Installed", fr: "Installé", es: "Instalado", in: l))
                 Button(tr("删除模型", en: "Remove", fr: "Supprimer", es: "Eliminar", in: l)) { confirming = true }
+            } else if model.weightsInstalled || MLXSpeech.needsUpgrade(at: MLXSpeech.runtime) {
+                Button(tr("更新共享 MLX 环境", en: "Update shared MLX runtime", fr: "Mettre à jour MLX", es: "Actualizar MLX", in: l)) {
+                    s.upgradeMLX()
+                }
             } else {
                 Button(tr("下载模型", en: "Download", fr: "Télécharger", es: "Descargar", in: l)) { s.manage(model, remove: false) }
             }
-        }.disabled(s.managingModel != nil)
+        }.disabled(s.managingModel != nil || s.upgradingMLX)
             .alert(
                 tr(
                     "将 \(model.rawValue) 移到废纸篓？",
@@ -687,6 +725,9 @@ struct TranslationSettings: View {
                 Picker(tr("翻译方式", en: "Translation Engine", fr: "Moteur de traduction", es: "Motor de traducción", in: l), selection: $s.settings.translator) {
                     ForEach(Translator.availableCases, id: \.self) { Text($0.title(in: l)).tag($0) }
                 }
+                if s.settings.translator == .afm || (s.settings.translator == .live && s.settings.micTranslator == .afm && (s.settings.translateMic || s.settings.mode == .room)) {
+                    AFMStatus(language: l, target: s.settings.target)
+                }
                 Toggle(tr("同时翻译麦克风转录", en: "Also translate microphone transcript", fr: "Traduire aussi le micro", es: "Traducir también el micrófono", in: l), isOn: $s.settings.translateMic)
                 if (s.settings.translateMic || s.settings.mode == .room) && s.settings.translator == .live {
                     Picker(tr("麦克风文本翻译", en: "Microphone Text Translation", fr: "Traduction texte du micro", es: "Traducción de texto del micrófono", in: l), selection: $s.settings.micTranslator) {
@@ -706,6 +747,7 @@ struct TranslationSettings: View {
                         Text(L10n.languageName($0, in: l))
                     }
                 }
+                TranslationLayoutControls(s: s)
                 if s.settings.translator.isLocalEngine
                     || (s.settings.translator == .live && (s.settings.translateMic || s.settings.mode == .room)
                         && s.settings.micTranslator.isLocalEngine)
@@ -757,6 +799,11 @@ struct TranslationSettings: View {
                             }
                         }.disabled(models.isEmpty)
                     }
+                }
+                if [.ollama, .afm].contains(s.settings.translator)
+                    || (s.settings.translator == .live && (s.settings.translateMic || s.settings.mode == .room)
+                        && [.ollama, .afm].contains(s.settings.micTranslator))
+                {
                     HStack {
                         Text(tr("翻译提示词 · {target} 会替换成目标语言", en: "Translation prompt · {target} is replaced with the target language", fr: "Prompt de traduction · {target} est remplacé par la langue cible", es: "Prompt de traducción · {target} se reemplaza por el idioma destino", in: l))
                         Spacer()
@@ -1134,6 +1181,22 @@ struct Accounts: View {
 }
 enum PanelSettingsScope { case meeting, subtitles }
 
+private struct TranslationLayoutControls: View {
+    @ObservedObject var s: Session
+    var body: some View {
+        let l = s.lang
+        Toggle(
+            tr("译文按句换行", en: "Line breaks in translation", fr: "Saut de ligne par phrase (traduction)", es: "Saltos de línea en la traducción", in: l),
+            isOn: $s.settings.translationLineBreaks)
+        Picker(tr("同行句间距", en: "Spacing", fr: "Espacement", es: "Espaciado", in: l), selection: $s.settings.translationWideSpacing) {
+            Text(tr("三个空格", en: "Three spaces", fr: "3 espaces", es: "3 espacios", in: l)).tag(true)
+            Text(tr("自然间距", en: "Natural", fr: "Naturel", es: "Natural", in: l)).tag(false)
+        }
+        .pickerStyle(.segmented)
+        .disabled(s.settings.translationLineBreaks)
+    }
+}
+
 struct PanelSharedControls: View {
     @ObservedObject var s: Session
     var body: some View {
@@ -1144,16 +1207,7 @@ struct PanelSharedControls: View {
             isOn: Binding(
                 get: { s.settings.translationVisible },
                 set: { if $0 != s.settings.translationVisible { s.toggleTranslation() } }))
-        Toggle(
-            tr("译文按句换行", en: "Line breaks in translation", fr: "Saut de ligne par phrase (traduction)", es: "Saltos de línea en la traducción", in: l),
-            isOn: $s.settings.translationLineBreaks)
-        Text(tr(
-            "关闭后译文连续排布，句间以空格分隔，在有限行数内浏览更多译文。",
-            en: "When off, translations flow continuously separated by spaces for faster reading in compact space.",
-            fr: "Désactivé : les traductions s'enchaînent séparées par des espaces pour lire plus vite.",
-            es: "Desactivado: las traducciones fluyen seguidas separadas por espacios para leer más rápido.",
-            in: l))
-            .font(.caption).foregroundStyle(.secondary)
+        TranslationLayoutControls(s: s)
         Picker(tr("主题", en: "Theme", fr: "Thème", es: "Tema", in: l), selection: $s.settings.light) {
             Text(tr("深色", en: "Dark", fr: "Sombre", es: "Oscuro", in: l)).tag(false)
             Text(tr("浅色", en: "Light", fr: "Clair", es: "Claro", in: l)).tag(true)

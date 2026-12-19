@@ -19,7 +19,9 @@
 
 [English](README.md) · 简体中文 · [Français](README.fr.md) · [Español](README.es.md) · [✨ 功能详解](#完整功能介绍) · [🚀 快速开始](#快速开始) · [📖 完整指南](GUIDE.md)
 
-<br>
+> **3.0 新功能 · 用 Apple Intelligence 实时翻译**
+>
+> 在 **设置 → 翻译** 中选择 **Apple Foundation Models**，就能在 macOS 26 及以上版本使用 Apple Intelligence 在本机翻译。Meeting Me 会自动检查 Apple Intelligence 是否开启、系统模型是否就绪，以及是否支持目标语言。会后也可以用它在本机生成会议总结。
 
 <img src="docs/images/panel.png" width="700" alt="Meeting Me 悬浮会议小窗（英文界面预览），展示隐身模式、双语实时字幕、RAG 开关、代码回答与知识库引用">
 
@@ -30,6 +32,14 @@
 **整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地 Metal GPU `Hy-MT3 1.8B`（无需 Ollama）/ Ollama / Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
 
 ---
+
+## 非流式模型也能提供流畅的实时字幕
+
+新增 [**Cohere Transcribe 2.0**](https://cohere.com/) 系列，支持 **2B** 和 **Nano（450M）** 两款模型。发布版提供 MLX 和 Core ML 两种本地运行方式。
+
+**连续讲话时，优化效果尤其明显。** 说话人还没讲完，屏幕上就能看到临时字幕。即使模型中途修正标点，文字也不会因为重新断句而在两段之间来回跳动。Meeting Me 会结合停顿和句子边界判断何时定稿，让翻译尽量拿到意思完整的句子。你可以开启 **Silero VAD 人声检测**，并将连续讲话的切段上限设为 **5–30 秒**。这些实时优化适用于两款 Cohere 模型，手动导入录音仍走独立的转录流程。
+
+> **M1 Max MacBook Pro 连续 15 小时压力测试**｜我们在同一台 Mac 上同时运行 **Transcribe 2.0 2B** 转录和 **Hy-MT3 1.8B** 翻译，全程本地处理。连续运行 15 小时，两款模型表现非常稳定，未发现任何问题。
 
 ## 🌍 超高性能本地双语实时翻译 —— 质量远超 Teams、Google Meet 等内置翻译
 
@@ -47,12 +57,12 @@
 
 而 Meeting Me 把隐身模式、本地 GPU 转录、实时双语字幕、本地 Micro-RAG 文档知识库、自定义提示词和全上下文 AI 问答全部做进了免费开源的轻量级 Mac 原生应用里，**$0 订阅，随你畅用**！
 
-| 你最关心的事 | Meeting Me 2.0 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
+| 你最关心的事 | Meeting Me 3.0 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ 隐身模式与窗口保护 | **全免费内置！** 窗口截屏保护（`sharingType = .none`）、限时隐藏、鼠标直通与按住交互、Dock 伪装图标、全自定义全局快捷键 | 价格昂贵，隐身模式（Pro + Undetectability）要价 **$249.99** |
 | 📚 本地 Micro-RAG 文档知识库 | **免费内置且可独立总开关！** 支持整个文件夹（PDF/DOCX/MD/代码）+ 历史会议向量索引、本地 GGUF / Ollama / 在线模型、三级精排与会中按需开关 | 免费版限制文件数量与上下文 |
 | ⏱️ 长时间开会、高频提问 | **完全免费，本地转录和提问 0 配额、0 时长限制** | Starter 限制 AI 回答和笔记次数，畅用全靠高价订阅 |
-| 🧠 模型自由与成本 | **完全由你决定：** 100% 本地 0 成本，或自带 API Key 接入 **12 家大模型商** 与 **14 种语音识别引擎** | 绑定托管订阅，月月付费 |
+| 🧠 模型自由与成本 | **完全由你决定：** 100% 本地 0 成本，或自带 API Key 接入 **12 家大模型商** 与 **本地及云端语音识别引擎** | 绑定托管订阅，月月付费 |
 | ✍️ 提示词与独立回答语言 | **每个快捷按钮提示词随便改**，支持独立的 `{targetlanguage}` 默认回答语言与拖拽式多模型故障转移 | 以托管默认为准 |
 | 🔐 密钥安全与零后台残留 | **单条目 macOS 钥匙串保险库**统一加密；文件全留本地；无机器人进会；退出软件立即清理所有子进程，零后台驻留 | 云端托管处理 |
 
@@ -62,7 +72,7 @@
 
 ## ⚡ 极简轻量化原生 Mac 架构
 
-纯血 **Swift + SwiftUI + AppKit + Core Audio + SQLite3 FTS5 + Accelerate vDSP** 打造，安装包仅约 **19 MB** —— 告别臃肿 Electron、零内置权重、零第三方 RAG 依赖，**关闭或退出软件后零后台残留进程**。
+应用采用 Swift、SwiftUI、AppKit、Core Audio、SQLite FTS5 和 Accelerate 开发，安装后约占 10 MB。应用内置轻量的 Silero VAD，转录和语言模型按需单独下载。
 
 - **一切按需下载：** 只用系统自带 Apple Speech 时，无需安装 Python、`uv` 或 `llama-server`。需要 MLX GPU 识别或本地 GGUF RAG 时，软件会自动按需下载官方独立 `uv` 或 Metal 加速 `llama-server` 与校验模型，并提供实时阶段 + MB/MB 进度条。
 - **真正可独立关闭的 RAG 模块：** 关闭 RAG 总开关后 **0 进程、0 内存占用**，会议小窗也不显示任何多余控件。
@@ -70,6 +80,7 @@
 | 使用需求 | 推荐引擎 |
 | --- | --- |
 | 🏃 零配置光速上手 | **Apple Speech（`SpeechAnalyzer`）** —— macOS 26.0+ 离线语音包，支持自动语种识别 |
+| 本地语音识别 | **Cohere Transcribe 2.0 (2B)** · **Transcribe 2.0 Nano (450M)** · MLX / Core ML |
 | 🚀 榨干 Apple Silicon GPU | **MLX 加速** —— **Nemotron 3.5**、**Qwen3-ASR 0.6B**、**Qwen3-ASR 1.7B**（无 `uv` 时自动从 GitHub 下载独立 `uv` 并部署隔离 Python 3.12 环境） |
 | 🧩 系统级硬件调度 | **Core ML** —— **Nemotron 3.5**，自动调度 Apple Silicon 算力 |
 | ☁️ 云端与自建服务 | **Deepgram（流式 Nova-3）**、**Soniox（流式）**、**OpenAI Whisper**、**Groq**、**ElevenLabs（Scribe v2）**、**Azure Speech**、**IBM Watson**、**NVIDIA Riva / NIM**、**Google Cloud** 及本地 **whisper.cpp** |
@@ -94,7 +105,7 @@
 
 ### 02 · 🎬 独立双语悬浮字幕模式（`Live Translate`）
 
-看外语网课、技术发布会或海外直播？开启 **Captions Mode（字幕模式）**，弹出极简无打扰悬浮双语字幕条：拥有**独立的字幕字号与转录/翻译行数设置**（与会议模式完全隔离）、支持**译文连续排布不换行**（句间以空格隔开，小空间阅读更快）、透明度、深浅皮肤，并支持开启 **实时翻译不保存历史**，纯当外挂字幕不占历史空间。支持 **Hy-MT3 1.8B**（本地 Metal GPU，macOS 15+）、**Apple 离线翻译**（macOS 26.0+）、**Google Live Translate**、**Google 翻译**、**DeepL** 与本机 **Ollama**。
+鼠标移入时显示工具栏，打开设置时字幕保持原位。译文临时变短时，底部会保留空行，避免上方文字反复跳动。字幕模式的转录行数、译文行数和字号均独立于会议模式。同行译文可选自然间距或三个空格。还可以调整背景透明度、切换深浅主题，或使用不保存历史的实时翻译模式。
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="独立悬浮双语字幕窗口预览"></p>
 
@@ -175,9 +186,9 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v2.2.1-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v3.0-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
-3. 从「应用程序」打开 Meeting Me。2.2.1 版已使用 Developer ID 签名并通过 Apple 公证。
+3. 从「应用程序」打开 Meeting Me。3.0 版已使用 Developer ID 签名并通过 Apple 公证。
 
 > 移入 `/Applications` 后，后续版本可直接在 **「设置 → 通用 → 检查更新」** 中一键自动更新并重启。
 

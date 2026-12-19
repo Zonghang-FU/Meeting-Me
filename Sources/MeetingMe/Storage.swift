@@ -3,12 +3,19 @@ import PDFKit
 import Security
 
 enum Store {
+    // Both SwiftPM and Xcode run the app's code inside an XCTest host.
+    static let isTestHost = NSClassFromString("XCTestCase") != nil
+    #if DEBUG
+        static let previewDirectory = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"]
+            ?? ProcessInfo.processInfo.environment["MEETING_ME_SHOWCASE"]
+    #endif
     static let root: URL = {
+        if isTestHost {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("MeetingMe-tests-" + UUID().uuidString)
+        }
         #if DEBUG
             if AudioCheck.enabled { return AudioCheck.scratch }
-            if let dir = ProcessInfo.processInfo.environment["MEETING_ME_PREVIEW"]
-                ?? ProcessInfo.processInfo.environment["MEETING_ME_SHOWCASE"]
-            {
+            if let dir = previewDirectory {
                 return URL(fileURLWithPath: dir).appendingPathComponent("sandbox")
             }
         #endif
@@ -30,14 +37,28 @@ enum Store {
     static var embeddingDirectory: URL { root.appendingPathComponent("Embedding", isDirectory: true) }
     static var preferences: URL { settingsDirectory.appendingPathComponent("settings.json") }
     static var draft: URL { settingsDirectory.appendingPathComponent("draft.json") }
-    static func settings() throws -> Settings {
+    static func startupSettings(from url: URL = preferences) -> (settings: Settings, error: Error?) {
+        do {
+            return (try decodeSettings(Data(contentsOf: url)), nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return (Settings(), nil)
+        } catch {
+            // A corrupt preference must never silently expose a previously protected window.
+            var safe = Settings()
+            safe.stealth = true
+            return (safe, error)
+        }
+    }
+    private static func decodeSettings(_ data: Data) throws -> Settings {
         var defaults = try object(JSONEncoder().encode(Settings()))
-        let saved = try object(Data(contentsOf: preferences))
+        let saved = try object(data)
         defaults.merge(saved) { _, value in value }
         if saved["normalIcon"] == nil, saved["activityIcon"] as? Bool == true {
             defaults["normalIcon"] = DockIcon.activity.rawValue
         }
         var decoded = try JSONDecoder().decode(Settings.self, from: encoded(defaults))
+        if saved["subtitleLines"] == nil { decoded.subtitleLines = decoded.lines }
+        if saved["subtitleTranslatedLines"] == nil { decoded.subtitleTranslatedLines = decoded.translatedLines }
         decoded.normalizeForPlatform()
         if decoded.asr.isOnlineService && !decoded.enabledOnlineASR.contains(decoded.asr) {
             decoded.enabledOnlineASR.append(decoded.asr)
@@ -246,6 +267,10 @@ enum Vault {
     }
 
     private static func ensureLoaded() -> Bool {
+        if Store.isTestHost { return false }
+        #if DEBUG
+            if Store.previewDirectory != nil { return false }
+        #endif
         if lock.withLock({ loaded }) { return true }
         guard hasStoredVault() else {
             UserDefaults.standard.set(currentBuildFingerprint(), forKey: buildDefaultsKey)

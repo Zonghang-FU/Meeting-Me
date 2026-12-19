@@ -4,9 +4,18 @@ export PATH="$HOME/Meeting Me/Runtime/bin:$HOME/.local/bin:/opt/homebrew/bin:/us
 base="$HOME/Meeting Me"
 bin_dir="$base/Runtime/bin"
 env="$base/Runtime/mlx"
-model="$base/Models/MLX-Nemotron-3.5-8bit"
+# One compatible stack for Nemotron, Qwen3-ASR and Cohere Transcribe 2.
+packages=(mlx-audio==0.6.12 mlx==0.33.0 transformers==5.27.1)
+case "${1:-}" in
+  --runtime-only) ;;
+  ""|MLX-Nemotron-3.5-8bit) model="$base/Models/MLX-Nemotron-3.5-8bit" ;;
+  Qwen3-ASR-0.6B-8bit|Qwen3-ASR-1.7B-8bit|cohere-transcribe-2.0-nano-8bit|cohere-transcribe-2.0-6bit)
+    model="$base/Models/$1" ;;
+  *) echo "[MODEL_DOWNLOAD_FAILED] Unknown MLX model." >&2; exit 5 ;;
+esac
 rev=7279359e4481b5e9e185a318bd618e429c6d86cd
-mkdir -p "$model" "$base/Runtime" "$bin_dir"
+mkdir -p "$base/Runtime" "$bin_dir"
+if [[ "${1:-}" != --runtime-only ]]; then mkdir -p "$model"; fi
 TMP_UV_DIR=""
 cleanup_tmp() {
   if [[ -n "${TMP_UV_DIR:-}" && -d "$TMP_UV_DIR" ]]; then
@@ -71,13 +80,14 @@ if [[ ! -x "$env/bin/python" ]]; then
 fi
 
 emit_stage "mlx"
-if ! "$uv_bin" pip install --python "$env/bin/python" 'mlx-audio==0.6.9' >/dev/null; then
+if ! "$uv_bin" pip install --python "$env/bin/python" "${packages[@]}" >/dev/null; then
   echo "[MLX_ENV_FAILED] Failed to install mlx-audio dependencies." >&2
   exit 4
 fi
 
+if [[ "${1:-}" == --runtime-only ]]; then exit 0; fi
 emit_stage "model"
-if [[ "${1:-}" == Qwen3-ASR-* ]]; then
+if [[ "${1:-}" == Qwen3-ASR-* || "${1:-}" == cohere-transcribe-2.0-* ]]; then
   helper="$(dirname "$0")/download_qwen.py"
   [[ -f "$helper" ]] || helper="$(dirname "$0")/../Resources/download_qwen.py"
   if ! "$env/bin/python" -u "$helper" "$1"; then

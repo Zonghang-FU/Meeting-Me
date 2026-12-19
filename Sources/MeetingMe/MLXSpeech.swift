@@ -4,17 +4,25 @@ enum LocalModel: String, CaseIterable, Identifiable {
     case nemotron = "MLX-Nemotron-3.5-8bit"
     case small = "Qwen3-ASR-0.6B-8bit"
     case large = "Qwen3-ASR-1.7B-8bit"
+    case cohereNano = "cohere-transcribe-2.0-nano-8bit"
+    case cohere = "cohere-transcribe-2.0-6bit"
+    var isCohere: Bool { self == .cohere || self == .cohereNano }
     var id: String { rawValue }
     var folder: URL { Nemo.root.appendingPathComponent(rawValue) }
     var bytes: Int {
         switch self {
+        case .cohereNano: return 564756357
+        case .cohere: return 2095739688
         case .nemotron: return 755598923
         case .small: return 1006229426
         case .large: return 2463307541
         }
     }
-    var installed: Bool {
+    var installed: Bool { weightsInstalled && MLXSpeech.runtimeReady(at: MLXSpeech.runtime) }
+    var weightsInstalled: Bool {
         let files =
+            isCohere ? ["config.json", "tokenizer.json", "tokenizer_config.json", "processor_config.json",
+                        "alignment_tokenizer/tokenizer.json", "model.safetensors.index.json"] :
             self == .nemotron
             ? ["config.json", "tokenizer.model", "vocab.txt"]
             : [
@@ -22,8 +30,7 @@ enum LocalModel: String, CaseIterable, Identifiable {
                 "chat_template.json", "generation_config.json", "model.safetensors.index.json",
             ]
         let weights = folder.appendingPathComponent("model.safetensors")
-        return FileManager.default.isExecutableFile(atPath: MLXSpeech.python.path)
-            && (try? weights.resourceValues(forKeys: [.fileSizeKey]).fileSize) == bytes
+        return (try? weights.resourceValues(forKeys: [.fileSizeKey]).fileSize) == bytes
             && files.allSatisfy { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
     }
     var downloadedBytes: Int {
@@ -43,6 +50,8 @@ enum LocalModel: String, CaseIterable, Identifiable {
 extension ASR {
     var localModel: LocalModel? {
         switch self {
+        case .cohereMLX: return .cohere
+        case .cohereMLXNano: return .cohereNano
         case .mlx: return .nemotron
         case .qwenSmall: return .small
         case .qwenLarge: return .large
@@ -57,14 +66,46 @@ actor MLXSpeech {
     static let shared = MLXSpeech()
     private static let small = MLXSpeech()
     private static let large = MLXSpeech()
+    private static let cohere = MLXSpeech()
+    private static let cohereNano = MLXSpeech()
     static func worker(_ model: LocalModel) -> MLXSpeech {
         switch model {
+        case .cohere: return cohere
+        case .cohereNano: return cohereNano
         case .nemotron: return shared
         case .small: return small
         case .large: return large
         }
     }
-    static let python = Nemo.root.deletingLastPathComponent().appendingPathComponent("Runtime/mlx/bin/python")
+    // All MLX recognizers share the Python environment, never their decoder state.
+    static let runtime = Nemo.root.deletingLastPathComponent().appendingPathComponent("Runtime/mlx")
+    static let python = runtime.appendingPathComponent("bin/python")
+    static let audioVersion = "0.6.12"
+    static func runtimeReady(at directory: URL) -> Bool {
+        let fm = FileManager.default
+        let packages = directory.appendingPathComponent("lib/python3.12/site-packages")
+        return fm.isExecutableFile(atPath: directory.appendingPathComponent("bin/python").path)
+            && fm.fileExists(atPath: packages.appendingPathComponent("mlx_audio-\(audioVersion).dist-info/METADATA").path)
+            && fm.fileExists(atPath: packages.appendingPathComponent("mlx_audio/stt/models/cohere_asr_v2/alignment.py").path)
+    }
+    static func needsUpgrade(at directory: URL) -> Bool {
+        let config = directory.appendingPathComponent("pyvenv.cfg")
+        return FileManager.default.fileExists(atPath: config.path) && !runtimeReady(at: directory)
+    }
+
+    static func upgradeRuntime() async throws {
+        if runtimeReady(at: runtime) { return }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: runtime.path) {
+            // Only replace the app's own uv environment. Models live outside this folder.
+            guard runtime.resolvingSymlinksInPath().path == runtime.standardizedFileURL.path,
+                  let config = try? String(contentsOf: runtime.appendingPathComponent("pyvenv.cfg"), encoding: .utf8),
+                  config.contains("uv = ") else { throw Failure(classifyInstallFailure(status: 4, stderr: "")) }
+            try fm.trashItem(at: runtime, resultingItemURL: nil)
+        }
+        try await runInstaller(["--runtime-only"])
+        guard runtimeReady(at: runtime) else { throw Failure(classifyInstallFailure(status: 4, stderr: "")) }
+    }
     static var installed: Bool { LocalModel.nemotron.installed }
     private static let syncLock = NSLock()
     private nonisolated(unsafe) static var activeProcesses = [ObjectIdentifier: Process]()
@@ -122,12 +163,21 @@ actor MLXSpeech {
     private func start(_ model: LocalModel) throws {
         if loaded == model && process?.isRunning == true { return }
         unload()
-        guard model.installed else { throw Failure(tr("请在转录设置中下载 ", en: "Download in Speech Settings: ", fr: "Télécharge dans Dictée : ", es: "Descarga en Voz: ") + model.rawValue) }
+        guard model.weightsInstalled else { throw Failure(tr("请在转录设置中下载 ", en: "Download in Speech Settings: ", fr: "Télécharge dans Dictée : ", es: "Descarga en Voz: ") + model.rawValue) }
+        guard Self.runtimeReady(at: Self.runtime) else {
+            throw Failure(tr("请在转录设置中更新共享 MLX 运行环境。", en: "Update the shared MLX runtime in Speech settings.",
+                             fr: "Mets à jour le moteur MLX partagé dans Dictée.", es: "Actualiza el entorno MLX compartido en Voz."))
+        }
         let p = Process(), stdin = Pipe(), stdout = Pipe()
+        #if DEBUG
+        let debugWorker = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/mlx_worker.py")
+        #else
+        let debugWorker = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/mlx_worker.py")
+        #endif
         let script =
             Bundle.main.url(forResource: "mlx_worker", withExtension: "py")
-            ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(
-                "Resources/mlx_worker.py")
+            ?? debugWorker
         p.executableURL = Self.python; p.arguments = ["-u", script.path, model.folder.path]
         p.environment = ProcessInfo.processInfo.environment.merging([
             "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "PYTHONDONTWRITEBYTECODE": "1",
@@ -293,6 +343,11 @@ actor MLXSpeech {
     }
 
     static func install(_ model: LocalModel, onStage: (@Sendable (String) -> Void)? = nil) async throws {
+        try await runInstaller([model.rawValue], onStage: onStage)
+        guard model.installed else { throw Failure(classifyInstallFailure(status: 4, stderr: "")) }
+    }
+
+    private static func runInstaller(_ arguments: [String], onStage: (@Sendable (String) -> Void)? = nil) async throws {
         let fallbackScript = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("scripts/install-mlx.sh")
         guard let script = Bundle.main.url(forResource: "install-mlx", withExtension: "sh")
@@ -305,7 +360,7 @@ actor MLXSpeech {
             let outPipe = Pipe()
             let errPipe = Pipe()
             p.executableURL = URL(fileURLWithPath: "/bin/bash")
-            p.arguments = [script.path, model.rawValue]
+            p.arguments = [script.path] + arguments
             p.standardOutput = outPipe
             p.standardError = errPipe
 
@@ -343,7 +398,7 @@ actor MLXSpeech {
             outPipe.fileHandleForReading.readabilityHandler = nil
             return (p.terminationStatus, String(data: errData, encoding: .utf8) ?? "")
         }.value
-        guard status == 0, model.installed else {
+        guard status == 0 else {
             throw Failure(classifyInstallFailure(status: status, stderr: stderr))
         }
     }

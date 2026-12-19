@@ -25,6 +25,22 @@ struct Alerts: View {
     @ObservedObject var s: Session
     var body: some View {
         let l = s.lang
+        // Keep the prompt inside the main window so it inherits stealth and hide controls.
+        if s.showMLXUpgrade {
+            let version = MLXSpeech.audioVersion
+            HStack(spacing: 12) {
+                Text(tr("MLX 转录需要升级到 \(version)。旧环境将移到废纸篓，已下载的模型会保留。",
+                        en: "MLX speech requires \(version). The old runtime will move to Trash. Downloaded models will be kept.",
+                        fr: "MLX requiert la version \(version). L’ancien moteur ira à la Corbeille. Les modèles seront conservés.",
+                        es: "MLX requiere la versión \(version). El entorno anterior se moverá a la Papelera. Se conservarán los modelos.", in: l))
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button(tr("稍后", en: "Later", fr: "Plus tard", es: "Más tarde", in: l)) { s.showMLXUpgrade = false }
+                Button(tr("升级", en: "Upgrade", fr: "Mettre à jour", es: "Actualizar", in: l)) { s.upgradeMLX() }
+                    .buttonStyle(.borderedProminent).disabled(s.active || s.changing || s.importing || s.managingAnyModel)
+            }.padding(.vertical, 8)
+        }
+        if s.upgradingMLX { ProgressView(s.mlxStatus).controlSize(.small) }
         if !s.banner.isEmpty {
             Label(s.banner, systemImage: "arrow.triangle.2.circlepath").font(.callout).lineLimit(2)
         }

@@ -19,7 +19,9 @@ Near-human local live translation · Real-time GPU transcription · Local Micro-
 
 English · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Español](README.es.md) · [✨ Features](#complete-feature-tour) · [🚀 Get Started](#get-started) · [📖 Complete Guide](GUIDE.en.md)
 
-<br>
+> **New in 3.0 · Live translation with Apple Intelligence**
+>
+> Choose **Apple Foundation Models** in **Settings → Translate** for on-device translation on macOS 26 or later. Meeting Me checks that Apple Intelligence is enabled, the model is ready and your target language is supported. You can also use it to summarize meetings locally.
 
 <img src="docs/images/panel.png" width="700" alt="Meeting Me floating panel in Stealth Mode showing live bilingual transcript, active RAG toggle, grounded Python code answer, and knowledge citations">
 
@@ -30,6 +32,14 @@ Jump into a two-hour call in another language with smooth live captions, scroll 
 **The entire stack can run 100% offline and free!** Pair **Apple Speech** or **MLX GPU transcription** with **native `Hy-MT3 1.8B` (Metal GPU, zero Ollama needed)**, **Ollama**, or **Apple Offline Translation**, **Local GGUF (`Qwen3-Embedding-0.6B`) / Ollama RAG**, and **Local Ollama LLM** — zero API bills, zero monthly quotas, zero meeting bots. Native **English, Simplified Chinese, French, and Spanish** interfaces are built in (automatically defaulting to **English** when your macOS language is not one of the four), and your AI reply language (`{targetlanguage}`) can be configured independently from the app UI language.
 
 ---
+
+## Smooth live captions from non-streaming models
+
+[**Cohere Transcribe 2.0**](https://cohere.com/) is available in **2B** and **Nano (450M)** versions. Both run locally with MLX or Core ML in the release build.
+
+The difference is especially clear during long stretches of speech. You see a preview while the speaker is still talking. As the model revises punctuation, words stay in place instead of jumping between paragraphs. Meeting Me checks pauses and sentence boundaries before committing text for translation, so the translator gets more complete thoughts. You can enable **Silero VAD** and set a **5–30 second** segment limit. These live optimizations apply to both Cohere models. Imported recordings use a separate transcription path.
+
+> **15-hour stress test on a MacBook Pro with M1 Max** — We ran **Transcribe 2.0 2B** and **Hy-MT3 1.8B** together for 15 continuous hours, transcribing and translating entirely on the Mac. Both stayed stable throughout the run. We observed no issues.
 
 ## 🌍 Ultra-High-Performance Local Bilingual Translation — Far Beyond Teams & Google Meet
 
@@ -47,12 +57,12 @@ Most built-in meeting captions (**Microsoft Teams**, **Google Meet**, **Zoom**) 
 
 Meeting Me delivers stealth window protection, Apple Silicon GPU transcription, bilingual captions, a modular local Micro-RAG knowledge base, editable prompts, and full-context AI Q&A in a tiny native Mac app for **$0**.
 
-| What matters to you | Meeting Me 2.0 ✨ | [Cluely Pricing](https://cluely.com/pricing) |
+| What matters to you | Meeting Me 3.0 ✨ | [Cluely Pricing](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ Stealth mode & window protection | **100% free & built-in!** Screen-capture protection (`sharingType = .none`), brief hiding, click-through & hold-to-interact, Dock icon disguise, custom global hotkeys | Expensive — stealth mode (**Pro + Undetectability**) costs **$249.99** |
 | 📚 Local Micro-RAG knowledge base | **Built-in & optional!** Index entire local folders (PDF/DOCX/MD/Code) + past meetings via local GGUF, Ollama, or online APIs with 3-tier reranking and per-call toggle | Starter limits attached files & context |
 | ⏱️ Long meetings & non-stop Q&A | **Free with zero local quotas or minute caps** | Starter caps AI replies & notes; unlimited requires pricey subscriptions |
-| 🧠 Model freedom & cost | **Total freedom:** run 100% offline for free, or bring your own API keys across **12 AI providers** & **14 STT engines** | Locked into recurring hosted plans |
+| 🧠 Model freedom & cost | **Total freedom:** run 100% offline for free, or bring your own API keys across **12 AI providers** & **local and cloud STT engines** | Locked into recurring hosted plans |
 | ✍️ Prompts & reply language | **Customize every action prompt** with independent `{targetlanguage}` reply language & drag-and-drop model failover | Hosted defaults |
 | 🔐 Secrets & zero background bloat | **Single macOS Keychain vault** for all keys; files stay local; zero meeting bots; zero processes left running after you quit | Cloud-hosted processing |
 
@@ -62,7 +72,7 @@ Meeting Me delivers stealth window protection, Apple Silicon GPU transcription, 
 
 ## ⚡ Ultra-Lite Native Mac Architecture
 
-Pure **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5, and Accelerate vDSP** in a compact **~19 MB** app bundle — zero Electron, zero bundled model weights, zero third-party RAG dependencies, and **zero lingering background processes** when you close or quit the app.
+Built with Swift, SwiftUI, AppKit, Core Audio, SQLite FTS5 and Accelerate, the native app takes up about 10 MB. The app includes Silero VAD. Speech and language models download separately.
 
 - **On-Demand Everything:** Only use Apple Speech? You don't even need Python, `uv`, or `llama-server`. Need MLX GPU ASR or Local GGUF RAG? Meeting Me downloads the official standalone `uv` or Metal `llama-server` and verified models on demand with real-time stage & MB/MB progress bars.
 - **Zero-Footprint Modular RAG:** Turn the RAG master switch off and it uses **0 processes and 0 MB of RAM** — even the floating panel hides the RAG button cleanly.
@@ -70,6 +80,7 @@ Pure **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5, and Accelerate vDSP** i
 | Transcription Need | Supported Engines |
 | --- | --- |
 | 🏃 Zero-setup built-in | **Apple Speech (`SpeechAnalyzer`)** — macOS 26.0+ offline packs with auto-language detection |
+| Local transcription | **Cohere Transcribe 2.0 (2B)** · **Transcribe 2.0 Nano (450M)** · MLX / Core ML |
 | 🚀 Max Apple Silicon GPU speed | **MLX** — **Nemotron 3.5**, **Qwen3-ASR 0.6B**, **Qwen3-ASR 1.7B** (auto-installs standalone `uv` + isolated Python 3.12 runtime) |
 | 🧩 System-managed acceleration | **Core ML** — **Nemotron 3.5** across Apple Silicon |
 | ☁️ Cloud & self-hosted STT | **Deepgram (Streaming Nova-3)**, **Soniox (Streaming)**, **OpenAI Whisper**, **Groq**, **ElevenLabs (Scribe v2)**, **Azure Speech**, **IBM Watson**, **NVIDIA Riva / NIM**, **Google Cloud**, and local **whisper.cpp** |
@@ -94,7 +105,7 @@ Choose between **Online Meeting** (split-track System Audio + Microphone), **In-
 
 ### 02 · 🎬 Standalone Bilingual Captions Mode (`Live Translate`)
 
-Watching a keynote, lecture, or foreign stream? Flip on **Captions Mode** for a sleek, distraction-free floating bilingual subtitle bar with **independent Captions font size and line counts** (separate from Meeting Mode), optional **continuous inline translation flow** (no line breaks between translated sentences for faster reading), background opacity, dark/light theme, and an optional **no-save Live Translate mode** when you just want real-time subtitles without saving to History. Supports **Hy-MT3 1.8B** (local Metal GPU, macOS 15+), **Apple Offline Translation** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL**, and local **Ollama**.
+Hover to reveal the toolbar. Opening settings keeps captions in place. If a translation briefly gets shorter, the last row stays open so earlier lines don’t bounce. Set transcript and translation line counts independently of Meeting Mode, and choose natural spacing or three spaces between inline translations. You can also adjust font size, opacity and theme, or use Live Translate without saving to History.
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Standalone floating bilingual captions window in English UI"></p>
 
@@ -175,9 +186,9 @@ Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech
 
 ### Option 1 · Download Prebuilt App *(Recommended — No Xcode needed)*
 
-1. Download `Meeting-Me-v2.2.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v3.0-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `/Applications`.
-3. Open Meeting Me from Applications. Version 2.2.1 is signed with Developer ID and notarized by Apple.
+3. Open Meeting Me from Applications. Version 3.0 is signed with Developer ID and notarized by Apple.
 
 > Future updates can be installed directly from **Settings → General → Check for Updates** once the app is inside `/Applications`.
 

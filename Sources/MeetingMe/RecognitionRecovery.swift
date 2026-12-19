@@ -47,8 +47,14 @@ private final class FrameReader {
         return frame
     }
 
-    func commit(through end: Double) {
+    func commit(through end: Double, trimPartialFrame: Bool = false) {
         recent.removeAll { $0.end <= end + 0.00001 }
+        // Word alignment may commit in the middle of a capture buffer.
+        guard trimPartialFrame, let frame = recent.first, frame.start < end else { return }
+        let samples = min(frame.data.count / 2, Int(((end - frame.start) * 16000).rounded()))
+        if samples > 0 {
+            recent[0] = Frame(data: Data(frame.data.dropFirst(samples * 2)), end: frame.end)
+        }
     }
 
     func invalidate() { generation += 1 }
@@ -63,8 +69,11 @@ extension Recognition {
     @MainActor static func run(
         _ frames: AsyncStream<Frame>, _ settings: Settings, _ src: Source, _ emit: @escaping Emit,
         _ warn: @escaping Notice, selected: @escaping @MainActor (ASR) -> Void = { _ in },
-        attempt: Attempt = recognizeOnce
+        file: Bool = false, attempt: Attempt? = nil
     ) async throws {
+        let attempt: Attempt = attempt ?? { stream, options, source, output, commit in
+            try await recognizeOnce(stream, options, source, output, commit, file: file, warn: warn)
+        }
         let buffer = RecognitionBuffer(frames)
         defer { buffer.finish() }
         let order = settings.recognitionOrder
@@ -80,6 +89,7 @@ extension Recognition {
                 options.micSpeech = code
             }
             selected(backend)
+            let aligned = backend.nonStreamingProfile != nil
             let input = buffer.begin()
             let token = buffer.generation
             do {
@@ -87,11 +97,11 @@ extension Recognition {
                     input, options, src,
                     { text, time, final in
                         guard buffer.generation == token else { return }
-                        if final && backend != .soniox && backend != .deepgram { buffer.commit(through: buffer.lastEnd) }
+                        if final && !aligned && backend != .soniox && backend != .deepgram { buffer.commit(through: buffer.lastEnd) }
                         emit(text, time, final)
                     },
                     { end in
-                        if buffer.generation == token { buffer.commit(through: end) }
+                        if buffer.generation == token { buffer.commit(through: end, trimPartialFrame: aligned) }
                     })
                 if (backend == .soniox || backend == .deepgram) && !buffer.ended {
                     let name = backend.title(in: settings.resolvedLanguage)

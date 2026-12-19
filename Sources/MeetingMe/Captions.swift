@@ -97,23 +97,17 @@ struct TranslationSentenceStitcher {
         return String(text[idx...]).clean
     }
 
+    static func needsSpace(between last: Character, and first: Character) -> Bool {
+        if isCJKCharacter(first) { return false }
+        if isCJKCharacter(last) { return first.isLetter || first.isNumber }
+        let lastNeedsSpace = last.isLetter || last.isNumber || ",.;:!?)]}»\"'’”".contains(last)
+        return lastNeedsSpace && !",.;:)]}»\"'’”".contains(first)
+    }
+
     static func join(_ lhs: String, _ rhs: String) -> String {
         let a = lhs.clean, b = rhs.clean
-        if a.isEmpty { return b }
-        if b.isEmpty { return a }
-        if let last = a.last, let first = b.first {
-            let firstIsCJK = isCJKCharacter(first)
-            let lastIsCJK = isCJKCharacter(last)
-            let firstAttachesDirectly = ",.;:)]}»\"'’”".contains(first)
-            let lastNeedsSpace = last.isLetter || last.isNumber || ",.;:!?)]}»\"'’”".contains(last)
-            if !firstIsCJK && !lastIsCJK && lastNeedsSpace && !firstAttachesDirectly {
-                return a + " " + b
-            }
-            if lastIsCJK && !firstIsCJK && (first.isLetter || first.isNumber) {
-                return a + " " + b
-            }
-        }
-        return a + b
+        guard let last = a.last, let first = b.first else { return a + b }
+        return needsSpace(between: last, and: first) ? a + " " + b : a + b
     }
 
     private static func stripTrailingWrappers(_ text: String) -> String {
@@ -416,7 +410,7 @@ struct TranslationSentenceStitcher {
     ) {
         self.settings = settings; self.output = output; self.notice = notice
         self.local = local; self.remote = remote
-        self.allowOfflineFallback = allowOfflineFallback
+        self.allowOfflineFallback = allowOfflineFallback && settings.translator != .afm
         self.stitchSentences = stitchSentences
         self.stitchFlushSeconds = stitchFlushSeconds
         self.stitcher = TranslationSentenceStitcher(softClauseLimit: stitchSoftClauseLimit)
@@ -520,7 +514,16 @@ struct TranslationSentenceStitcher {
         queue.append(flushed)
         pump()
     }
-    func accept(_ line: Line) {
+    private var revisablePreview = false
+    func withdrawPreview() -> Bool {
+        guard revisablePreview else { return false }
+        revisablePreview = false
+        preview = nil
+        lastPreviewTranslation = nil
+        scheduleStitchFlush()
+        return true
+    }
+    func accept(_ line: Line, engine: ASR? = nil) {
         guard settings.translator != .off else { return }
         if settings.translator == .live && !offline {
             if line.partial { preview = line } else { preview = nil }
@@ -531,6 +534,22 @@ struct TranslationSentenceStitcher {
             if !line.partial { livePending.append(line) }
             if deadline == nil { deadline = Date().addingTimeInterval(7) }
             return
+        }
+        revisablePreview = (engine ?? settings.asr).nonStreamingProfile != nil
+        if revisablePreview {
+            preview = nil
+            if line.partial {
+                // A non-streaming model revises the entire window. Only confirmed audio may advance the stitcher.
+                var tentative = line
+                if stitchSentences {
+                    stitchFlushTask?.cancel()
+                    tentative.text = TranslationSentenceStitcher.join(stitcher.openText, line.text)
+                    tentative.time = stitcher.openTime ?? line.time
+                }
+                preview = tentative
+                pump()
+                return
+            }
         }
         if stitchSentences {
             stitchFlushTask?.cancel()
@@ -565,7 +584,7 @@ struct TranslationSentenceStitcher {
                         preview = nil
                         continue
                     }
-                    let delay = 0.75 + lastPreview.timeIntervalSinceNow
+                    let delay = (revisablePreview && stitchSentences ? 0.4 : 0.75) + lastPreview.timeIntervalSinceNow
                     if delay > 0 { try? await Task.sleep(for: .seconds(delay)); continue }
                     item = next; preview = nil; lastPreview = Date()
                 } else {
@@ -576,6 +595,7 @@ struct TranslationSentenceStitcher {
                     if !Task.isCancelled { output(cached.text, item.time, true) }
                     continue
                 }
+                let revisableItem = item.partial && revisablePreview
                 do {
                     let text: String
                     if offline {
@@ -587,6 +607,10 @@ struct TranslationSentenceStitcher {
                             fallback(error.localizedDescription)
                             text = try await local(item.text, settings)
                         }
+                    }
+                    if revisableItem {
+                        guard revisablePreview else { continue }
+                        if let newer = preview, newer.time != item.time || !newer.text.hasPrefix(item.text) { continue }
                     }
                     if !Task.isCancelled && (!item.partial || queue.isEmpty) {
                         if stitchSentences {

@@ -227,6 +227,8 @@ enum Translate {
                 "https://" + host + "/v2/translate", body, headers: ["Authorization": "DeepL-Auth-Key " + key],
                 timeout: 4)
             return try nonempty((json["translations"] as? [JSON])?.first?["text"] as? String)
+        case .afm:
+            return try await AFM.translate(text, settings: s)
         case .hyMT:
             return try await HyMTLocal.translate(text, s)
         case .ollama:

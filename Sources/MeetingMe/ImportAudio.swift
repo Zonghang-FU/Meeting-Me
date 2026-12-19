@@ -80,7 +80,7 @@ enum AudioImport {
                 for item in batch { feed.yield(Frame(data: item.data, end: item.end - offset)) }
                 feed.finish(); batch.removeAll(keepingCapacity: true)
                 try await Recognition.run(
-                    frames, settings, .system, { text, time, final in emit(text, offset + time, final) }, warn)
+                    frames, settings, .system, { text, time, final in emit(text, offset + time, final) }, warn, file: true)
             }
             while let frame = await reader.next() {
                 batch.append(frame)
@@ -89,7 +89,7 @@ enum AudioImport {
             try await submit()
         } else {
             let frames = AsyncStream<Frame>(unfolding: { await reader.next() })
-            try await Recognition.run(frames, settings, .system, emit, warn)
+            try await Recognition.run(frames, settings, .system, emit, warn, file: true)
         }
         if let error = await reader.error { throw error }
         try Task.checkCancellation()
@@ -150,7 +150,7 @@ enum AudioImport {
                 try text.write(
                     to: m.folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
                 importing = false; refresh(); open(m)
-                if options.autoSummary && saved > 0 && !failed && !options.enabledRoutes.isEmpty { ask(.summary) }
+                if options.autoSummary && saved > 0 && !failed && options.hasSummaryModel { ask(.summary) }
             } catch {
                 if created && !ready { try? FileManager.default.removeItem(at: m.folder) }
                 warn(

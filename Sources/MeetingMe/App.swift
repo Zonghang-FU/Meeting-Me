@@ -1,5 +1,8 @@
 import Carbon.HIToolbox
 import SwiftUI
+#if canImport(FluidAudio)
+    import struct FluidAudio.AppLogger
+#endif
 
 #if DEBUG
     import AVFoundation
@@ -9,6 +12,11 @@ import SwiftUI
 
 @main struct MeetingMeApp {
     @MainActor static func main() {
+        #if canImport(FluidAudio)
+            // Decoder diagnostics can include transcript fragments and local paths.
+            AppLogger.minimumLevel = .warning
+            AppLogger.mirrorsToConsole = false
+        #endif
         // A failed optional model worker must surface as a write error.
         signal(SIGPIPE, SIG_IGN)
         let app = NSApplication.shared
@@ -94,7 +102,7 @@ final class FloatingPanel: NSPanel {
         subtitles.becomesKeyOnlyIfNeeded = true
         subtitles.collectionBehavior = panel.collectionBehavior; subtitles.isExcludedFromWindowsMenu = true
         subtitles.host(SubtitleOverlay(s: session))
-        subtitles.minSize = NSSize(width: 330, height: 90); subtitles.center();
+        subtitles.minSize = NSSize(width: 330, height: CaptionMetrics.minimumSubtitleHeight); subtitles.center()
         subtitles.setFrameAutosaveName("MeetingMeSubtitles")
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
             watchers.append(
@@ -253,7 +261,7 @@ final class FloatingPanel: NSPanel {
             window.frame,
             targetHeight: nil,
             minWidth: minWidth ?? max(330, window.minSize.width),
-            visibleFrame: visible)
+            minHeight: window === subtitles ? CaptionMetrics.minimumSubtitleHeight : 80, visibleFrame: visible)
         if clamped != window.frame {
             window.setFrame(clamped, display: true)
         }
@@ -346,37 +354,45 @@ final class FloatingPanel: NSPanel {
             es: "Protección de ventana reaplicada. Verifica desde el lado receptor.",
             in: session.lang))
     }
-    func sizePanels(preferredScreen: NSScreen? = nil) {
+    func showSubtitleToolbar(_ visible: Bool) {
+        guard session.subtitleControls.toolbar != visible else { return }
+        sizePanels(toolbar: visible)
+    }
+
+    func sizePanels(preferredScreen: NSScreen? = nil, toolbar: Bool? = nil) {
         guard let panel, let subtitles else { return }
-        let banners = CGFloat((session.offerMicSwitch ? 37 : 0) + (session.autoStopRemaining != nil ? 37 : 0))
-        let panelH = CaptionMetrics.height(session.settings, subtitles: false) + banners
-        let subtitleH = CaptionMetrics.height(session.settings, subtitles: true) + banners
-        func resize(_ w: NSWindow, _ height: CGFloat, _ minWidth: CGFloat, _ fixed: Bool, minBody: CGFloat) {
+        let banners = (session.offerMicSwitch ? 1 : 0) + (session.autoStopRemaining == nil ? 0 : 1)
+        func resize(_ w: NSWindow, _ frame: NSRect, minWidth: CGFloat, fixed: Bool, minBody: CGFloat) {
             w.minSize = NSSize(width: minWidth, height: 1)
             w.maxSize = NSSize(width: 10000, height: 10000)
-            let frame: NSRect
-            if let visible = targetVisibleFrame(for: w, preferredScreen: preferredScreen) {
-                frame = CaptionMetrics.clampedFrame(
-                    w.frame, targetHeight: height, minWidth: minWidth, visibleFrame: visible)
-            } else {
-                var fallback = w.frame
-                let top = fallback.maxY
-                fallback.size.width = max(minWidth, fallback.width)
-                fallback.size.height = height
-                fallback.origin.y = top - height
-                frame = fallback
-            }
-            w.setFrame(frame, display: true)
-            let finalH = frame.height
-            w.minSize = NSSize(width: minWidth, height: fixed ? finalH : min(finalH, minBody))
-            if fixed { w.maxSize = NSSize(width: 10000, height: finalH) }
+            if frame != w.frame { w.setFrame(frame, display: false) }
+            w.minSize = NSSize(width: minWidth, height: fixed ? frame.height : min(frame.height, minBody))
+            if fixed { w.maxSize = NSSize(width: 10000, height: frame.height) }
         }
+
+        let old = session.subtitleControls
+        var controls = SubtitleControls(toolbar: toolbar ?? old.toolbar, banners: banners)
+        let visible = targetVisibleFrame(for: subtitles, preferredScreen: preferredScreen) ?? .infinite
+        var captions = old.captionFrame(in: subtitles.frame)
+        if toolbar == nil && old.banners == banners {
+            let height = CaptionMetrics.height(session.settings, subtitles: true) + 2 * CaptionMetrics.subtitleInset
+            captions = CaptionMetrics.clampedFrame(
+                captions, targetHeight: height, minHeight: CaptionMetrics.minimumSubtitleHeight, visibleFrame: visible)
+        }
+        let frame = controls.windowFrame(around: captions, visible: visible)
+        if controls != old { session.subtitleControls = controls }
+        resize(subtitles, frame, minWidth: 330, fixed: true, minBody: frame.height)
+        guard toolbar == nil else { return }
+
+        let panelH = CaptionMetrics.height(session.settings) + 37 * CGFloat(banners)
         let collapse = session.collapsed
         if !wasCollapsed { expandedHeight = panel.frame.height }
         let width = CGFloat(min(1000, max(620, session.settings.minimumPanelWidth)))
-        resize(panel, collapse ? panelH + 148 : max(expandedHeight, panelH + 265), width, collapse, minBody: panelH + 232)
+        let panelFrame = CaptionMetrics.clampedFrame(
+            panel.frame, targetHeight: collapse ? panelH + 148 : max(expandedHeight, panelH + 265),
+            minWidth: width, visibleFrame: targetVisibleFrame(for: panel, preferredScreen: preferredScreen) ?? .infinite)
+        resize(panel, panelFrame, minWidth: width, fixed: collapse, minBody: panelH + 232)
         wasCollapsed = collapse
-        resize(subtitles, subtitleH + 54, 330, true, minBody: subtitleH + 54)
     }
     func closePanelMenu() {
         menuMonitors.forEach { NSEvent.removeMonitor($0) }; menuMonitors.removeAll()
@@ -391,7 +407,8 @@ final class FloatingPanel: NSPanel {
         guard let menu = panelMenu, let anchor = panelMenuAnchor, let bounds = anchor.screen?.visibleFrame else {
             return
         }
-        let frame = anchor.frame, size = menu.frame.size
+        let frame = anchor === subtitles ? session.subtitleControls.captionFrame(in: anchor.frame) : anchor.frame
+        let size = menu.frame.size
         if panelPopoverKind == .models {
             let x = max(bounds.minX, min(frame.minX + 12, bounds.maxX - size.width))
             let y = max(bounds.minY, min(frame.minY + 58, bounds.maxY - size.height))
@@ -399,6 +416,14 @@ final class FloatingPanel: NSPanel {
             return
         }
         let right = frame.maxX + 6, left = frame.minX - size.width - 6
+        if anchor === subtitles, right + size.width > bounds.maxX, left < bounds.minX {
+            let x = max(bounds.minX, min(frame.maxX - size.width, bounds.maxX - size.width))
+            let above = frame.maxY + 6
+            let below = frame.minY - 6 - size.height
+            let y = bounds.maxY - frame.maxY >= frame.minY - bounds.minY ? above : below
+            menu.setFrameOrigin(NSPoint(x: x, y: max(bounds.minY, min(y, bounds.maxY - size.height))))
+            return
+        }
         let x =
             right + size.width <= bounds.maxX ? right : (left >= bounds.minX ? left : frame.maxX - size.width - 8)
         let top = frame.maxY - (x < frame.maxX && x >= frame.minX ? 42 : 0)
@@ -715,6 +740,12 @@ final class FloatingPanel: NSPanel {
                     to: URL(fileURLWithPath: dir + "/" + name + ".png"))
             }
             try? await Task.sleep(for: .milliseconds(550)); save(main.contentView!, "main")
+            if session.settings.stealth {
+                let protected = main.sharingType == .none && main.title.isEmpty && !status.isVisible
+                    && main.isExcludedFromWindowsMenu && main.attachedSheet == nil
+                print("protectedStartup=\(protected) mlxUpgrade=\(session.showMLXUpgrade)")
+                await probe("startup", main)
+            }
             session.page = .settings
             try? await Task.sleep(for: .milliseconds(450)); save(main.contentView!, "settings")
             let dashboard = main.contentView
@@ -724,6 +755,8 @@ final class FloatingPanel: NSPanel {
             try? await Task.sleep(for: .milliseconds(650)); save(main.contentView!, "speech")
             main.contentView = NSHostingView(rootView: ShortcutEditor(s: session, keys: keys).padding(.top, 42))
             try? await Task.sleep(for: .milliseconds(350)); save(main.contentView!, "shortcuts")
+            main.makeKeyAndOrderFront(nil)
+            print("shortcutFocus=\(NSApp.mainWindow === main && main.isKeyWindow)")
             keys.record(5, session)
             if let event = NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 0,
@@ -780,7 +813,8 @@ final class FloatingPanel: NSPanel {
                 reading.reflectScrolledClipView(reading.contentView)
                 let before = reading.contentView.bounds.minY, bottom = live.contentView.bounds.minY
                 session.lines.append(Line(time: 122, speaker: "测试", text: "追加"))
-                session.translations.append(Line(time: 122, speaker: "测试", text: "追加"))
+                // Force a wrap even when inline spacing leaves room on the last row.
+                session.translations.append(Line(time: 122, speaker: "测试", text: String(repeating: "追加", count: 64)))
                 try? await Task.sleep(for: .milliseconds(260))
                 print(
                     "scrollPinned=\(before > 0 && reading.contentView.bounds.minY == before) scrollLive=\(live.contentView.bounds.minY > bottom && abs(live.text.frame.height - live.contentView.bounds.maxY) < 2)"
@@ -948,6 +982,26 @@ final class FloatingPanel: NSPanel {
             session.settings.subtitles = true
             try? await Task.sleep(for: .milliseconds(220)); save(subtitles.contentView!, "subtitles")
             let separate = subtitles.isVisible && !panel.isVisible && subtitles.sharingType == .none
+            await probe("subtitles", subtitles)
+            func captionFrames() -> [NSRect] {
+                scrolls(subtitles.contentView!).map { subtitles.convertToScreen($0.convert($0.bounds, to: nil)) }
+            }
+            showSubtitleToolbar(false)
+            try? await Task.sleep(for: .milliseconds(120))
+            let closed = subtitles.frame, captions = captionFrames()
+            showSubtitleToolbar(true)
+            try? await Task.sleep(for: .milliseconds(150))
+            save(subtitles.contentView!, "subtitle-controls")
+            let expanded = captionFrames() == captions && subtitles.frame.height > closed.height
+            togglePanelMenu()
+            try? await Task.sleep(for: .milliseconds(150))
+            let menuFrame = panelMenu?.frame
+            let stable = captionFrames() == captions && panelMenu?.sharingType == NSWindow.SharingType.none
+            showSubtitleToolbar(false)
+            try? await Task.sleep(for: .milliseconds(150))
+            let collapsed = captionFrames() == captions && subtitles.frame == closed && menuFrame == panelMenu?.frame
+            print("subtitleControls=\(expanded) settingsStable=\(stable) captionsRestored=\(collapsed) captionAreas=\(captions.count)")
+            closePanelMenu()
             print(
                 "timedHidden=\(timedOut) timedRestored=\(timedBack) collapsedHeight=\(compactHeight) expandedHeight=\(panel.frame.height) subtitleWindow=\(separate)"
             )

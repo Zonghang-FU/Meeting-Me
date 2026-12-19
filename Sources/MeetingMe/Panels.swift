@@ -1,6 +1,11 @@
 import SwiftUI
 
 enum CaptionMetrics {
+    static let subtitleInset: CGFloat = 6
+    static let subtitleGap: CGFloat = 4
+    static let toolbarHeight: CGFloat = 26
+    static let minimumSubtitleHeight = row(12) + 2 * subtitleInset
+    static func gap(subtitles: Bool) -> CGFloat { subtitles ? subtitleGap : 8 }
     static func row(_ size: Double) -> CGFloat { ceil(size * 1.48) }
     static func height(_ s: Settings, subtitles: Bool = false) -> CGFloat {
         let fontSize = s.effectiveFontSize(subtitles: subtitles)
@@ -9,7 +14,7 @@ enum CaptionMetrics {
         let showTarget = s.windowTranslation && targetLines > 0 && s.translator != .off
         let source = row(fontSize) * CGFloat(sourceLines)
         let target = showTarget ? row(fontSize) * CGFloat(targetLines) : 0
-        return source + target + (source > 0 && target > 0 ? 8 : 0)
+        return source + target + (source > 0 && target > 0 ? gap(subtitles: subtitles) : 0)
     }
     /// Keeps a floating panel or window strictly inside the visible screen bounds
     /// even when resized taller/wider or restored from a disconnected display.
@@ -17,15 +22,16 @@ enum CaptionMetrics {
         _ frame: NSRect,
         targetHeight: CGFloat? = nil,
         minWidth: CGFloat = 330,
+        minHeight: CGFloat = 80,
         visibleFrame: NSRect
     ) -> NSRect {
         guard visibleFrame.width > 0, visibleFrame.height > 0 else { return frame }
         let margin: CGFloat = 8
         let maxW = max(minWidth, visibleFrame.width - margin * 2)
-        let maxH = max(80, visibleFrame.height - margin * 2)
+        let maxH = max(minHeight, visibleFrame.height - margin * 2)
         let width = min(max(minWidth, frame.width), maxW)
         let rawHeight = targetHeight ?? frame.height
-        let height = min(max(80, rawHeight), maxH)
+        let height = min(max(minHeight, rawHeight), maxH)
         if frame.intersects(visibleFrame) {
             let anchoredY = targetHeight != nil ? (frame.maxY - height) : frame.origin.y
             let x = min(max(visibleFrame.minX + margin, frame.origin.x), visibleFrame.maxX - width - margin)
@@ -42,34 +48,43 @@ enum CaptionMetrics {
 
 /// Each caption area owns an independent scroll position. Follow the live
 /// edge only while the reader is at the bottom, including after text reflow.
-struct CaptionHistory: NSViewRepresentable {
+struct CaptionHistory: NSViewRepresentable, Equatable {
     let content: String, size: Double, light: Bool
+    var stabilizedTranslation: TranslationLayout?
+
     final class Scroll: NSScrollView {
         let text = NSTextView()
-        var last = "", width: CGFloat = 0, size: Double = 0, light = false
+        private var last: CaptionHistory?
+        private var viewport = NSSize.zero
         override func layout() {
             super.layout()
-            if abs(contentSize.width - width) > 0.5 { refresh(last, size, light, force: true) }
+            if let last, contentSize != viewport { refresh(last) }
         }
-        func refresh(_ value: String, _ fontSize: Double, _ isLight: Bool, force: Bool = false) {
-            guard fontSize > 0, contentSize.width > 1 else { return }
-            guard force || value != last || fontSize != size || isLight != light else { return }
+        func refresh(_ history: CaptionHistory) {
+            let resized = contentSize != viewport
+            guard resized || history != last else { return }
+            let previous = last, previousViewport = viewport
+            last = history
+            viewport = contentSize
+            guard viewport.width > 1, viewport.height > 0 else { return }
+            let value = history.content, fontSize = history.size
             let old = contentView.bounds
-            let follow = text.frame.height - old.maxY < 5 || last.isEmpty
+            let oldHeight = text.frame.height
+            // When the user reduces the row count, test against the previous visible bottom.
+            let follow = previousViewport.height == 0 || oldHeight - old.minY - max(old.height, previousViewport.height) < 5
             let selection = text.selectedRange()
             let style = NSMutableParagraphStyle()
-            style.minimumLineHeight = CaptionMetrics.row(fontSize);
+            style.minimumLineHeight = CaptionMetrics.row(fontSize)
             style.maximumLineHeight = style.minimumLineHeight
             style.lineBreakMode = .byWordWrapping
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: fontSize),
-                .foregroundColor: isLight ? NSColor.black : NSColor.white, .paragraphStyle: style,
+                .foregroundColor: history.light ? NSColor.black : NSColor.white, .paragraphStyle: style,
             ]
-            let restyle = size != fontSize || light != isLight
-            width = contentSize.width; size = fontSize; light = isLight
+            let restyle = previous?.size != fontSize || previous?.light != history.light || previousViewport.width <= 1
             if let storage = text.textStorage {
                 let common =
-                    restyle || storage.string != last
+                    restyle || storage.string != previous?.content
                     ? "" : value.commonPrefix(with: storage.string, options: .literal)
                 let start = common.utf16.count
                 storage.replaceCharacters(
@@ -77,18 +92,25 @@ struct CaptionHistory: NSViewRepresentable {
                     with: NSAttributedString(string: String(value.dropFirst(common.count)), attributes: attrs))
                 if NSMaxRange(selection) <= storage.length { text.setSelectedRange(selection) }
             }
-            last = value
             guard let container = text.textContainer, let layout = text.layoutManager else { return }
-            container.containerSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+            container.containerSize = NSSize(width: viewport.width, height: CGFloat.greatestFiniteMagnitude)
             layout.ensureLayout(for: container)
-            let height = max(contentSize.height, ceil(layout.usedRect(for: container).height))
-            text.setFrameSize(NSSize(width: width, height: height))
-            let end = max(0, height - contentSize.height)
+            let measured = ceil(layout.usedRect(for: container).height)
+            var height = max(viewport.height, measured)
+            // Hold the scroll position across shorter revisions, leaving at least one real row visible.
+            if let mode = history.stabilizedTranslation, mode == previous?.stabilizedTranslation,
+                !resized, previous?.size == fontSize
+            {
+                height = max(height, min(oldHeight, measured + viewport.height - style.minimumLineHeight))
+            }
+            text.setFrameSize(NSSize(width: viewport.width, height: height))
+            let end = max(0, height - viewport.height)
             contentView.scroll(to: NSPoint(x: 0, y: follow ? end : min(end, max(0, old.minY))))
             reflectScrolledClipView(contentView)
         }
     }
-    func makeNSView(context: Context) -> Scroll {
+    func makeNSView(context: Context) -> Scroll { Self.makeScroll() }
+    static func makeScroll() -> Scroll {
         let scroll = Scroll()
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true;
         scroll.scrollerStyle = .overlay
@@ -101,11 +123,7 @@ struct CaptionHistory: NSViewRepresentable {
         return scroll
     }
     func updateNSView(_ scroll: Scroll, context: Context) {
-        if scroll.contentSize.width <= 1 {
-            scroll.last = content; scroll.size = size; scroll.light = light
-        } else {
-            scroll.refresh(content, size, light)
-        }
+        scroll.refresh(self)
     }
 }
 struct CaptionAreas: View {
@@ -117,7 +135,7 @@ struct CaptionAreas: View {
         let sourceLines = s.settings.effectiveLines(subtitles: subtitles)
         let targetLines = s.settings.effectiveTranslatedLines(subtitles: subtitles)
         let showTarget = s.settings.windowTranslation && targetLines > 0 && s.settings.translator != .off
-        VStack(spacing: 8) {
+        VStack(spacing: CaptionMetrics.gap(subtitles: subtitles)) {
             if sourceLines > 0 {
                 let text = s.sourceText
                 CaptionHistory(
@@ -130,7 +148,8 @@ struct CaptionAreas: View {
                 let text = s.targetText
                 CaptionHistory(
                     content: text.isEmpty ? tr("等待译文…", en: "Waiting for translation...", fr: "En attente de traduction…", es: "Esperando traducción…", in: l) : text,
-                    size: fontSize, light: s.settings.light
+                    size: fontSize, light: s.settings.light,
+                    stabilizedTranslation: subtitles && s.settings.subtitles && !text.isEmpty ? s.settings.translationLayout : nil
                 )
                 .frame(height: CaptionMetrics.row(fontSize) * CGFloat(targetLines))
             }
@@ -166,13 +185,17 @@ struct HoverButton: ButtonStyle {
 }
 struct PanelSurface: ViewModifier {
     let settings: Settings
+    var subtitles = false
     func body(content: Content) -> some View {
-        content.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        let shape = RoundedRectangle(cornerRadius: subtitles ? 10 : 17)
+        content.padding(.horizontal, subtitles ? 10 : 12)
+            .padding(.vertical, subtitles ? CaptionMetrics.subtitleInset : 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(
                 (settings.light ? Color.white : Color(red: 0.055, green: 0.079, blue: 0.105)).opacity(
-                    settings.opacity), in: RoundedRectangle(cornerRadius: 17)
+                    settings.opacity), in: shape
             )
-            .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.primary.opacity(0.19)))
+            .overlay(shape.stroke(Color.primary.opacity(0.19)))
             .foregroundStyle(settings.light ? Color.black : .white).tint(settings.light ? Color.black : .white)
             .environment(\.colorScheme, settings.light ? .light : .dark)
     }
@@ -242,7 +265,7 @@ struct PanelHeader: View {
                 Spacer(minLength: 5)
                 Image(systemName: "line.3.horizontal").font(.caption)
                 Spacer(minLength: 5)
-            }.frame(maxWidth: .infinity, minHeight: 26).overlay(DragRegion())
+            }.frame(maxWidth: .infinity, minHeight: CaptionMetrics.toolbarHeight).overlay(DragRegion())
             if !compact {
                 Button {
                     s.settings.stealth.toggle()
@@ -320,13 +343,57 @@ struct PanelMenu: View {
             .foregroundStyle(.black).tint(.black).environment(\.colorScheme, .light)
     }
 }
+/// The caption rectangle stays fixed when auxiliary rows appear or disappear.
+struct SubtitleControls: Equatable {
+    var toolbar = false
+    var banners = 0
+    var below = false
+
+    var height: CGFloat {
+        CGFloat(banners + (toolbar ? 1 : 0)) * (CaptionMetrics.toolbarHeight + CaptionMetrics.subtitleGap)
+    }
+
+    func captionFrame(in window: NSRect) -> NSRect {
+        var frame = window
+        if below { frame.origin.y += height }
+        frame.size.height -= height
+        return frame
+    }
+
+    mutating func windowFrame(around captions: NSRect, visible: NSRect) -> NSRect {
+        let roomAbove = visible.maxY - captions.maxY
+        below = roomAbove < height + 8 && captions.minY - visible.minY > roomAbove
+        var frame = captions
+        if below { frame.origin.y -= height }
+        frame.size.height += height
+        return frame
+    }
+}
+
 struct SubtitleOverlay: View {
     @ObservedObject var s: Session
+    @State private var hovering = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    @ViewBuilder private var controls: some View {
+        if s.subtitleControls.toolbar { PanelHeader(s: s, compact: true) }
+        if s.offerMicSwitch { MicChoice(s: s).frame(height: CaptionMetrics.toolbarHeight) }
+        if s.autoStopRemaining != nil { AutoStopBanner(s: s).frame(height: CaptionMetrics.toolbarHeight) }
+    }
+
     var body: some View {
-        VStack(spacing: 5) {
-            PanelHeader(s: s, compact: true); MicChoice(s: s); AutoStopBanner(s: s); CaptionAreas(s: s, subtitles: true)
+        let empty = CaptionMetrics.height(s.settings, subtitles: true) == 0
+        let needsControls = s.settings.subtitles && s.recording && (
+            (hovering && !s.passThrough) || voiceOver || empty || !s.silent.isEmpty || !s.banner.isEmpty || s.changing)
+        VStack(spacing: CaptionMetrics.subtitleGap) {
+            if !s.subtitleControls.below { controls }
+            CaptionAreas(s: s, subtitles: true)
+            if s.subtitleControls.below { controls }
         }
-        .modifier(PanelSurface(settings: s.settings))
+        .modifier(PanelSurface(settings: s.settings, subtitles: true))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onChange(of: needsControls, initial: true) { _, visible in s.windows?.showSubtitleToolbar(visible) }
     }
 }
 struct Overlay: View {

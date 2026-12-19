@@ -80,5 +80,103 @@
         "hash": "4783fe10ac3adce15ac8f358ef5462739852c569"
       }
     }
+  },
+  "cohere-transcribe-2.0-nano-8bit": {
+    "revision": "a672c2ff33b580749bd81473b4526a1a0b021e9f",
+    "files": {
+      "alignment_tokenizer/tokenizer.json": {
+        "bytes": 1639617,
+        "hash": "6945f556ff731cf5188098aaefa083aac70f6ad3"
+      },
+      "alignment_tokenizer/tokenizer_config.json": {
+        "bytes": 269,
+        "hash": "01ee1ee7e4ef6e812a7b5cc8e14b72a440db3a8e"
+      },
+      "chat_template.jinja": {
+        "bytes": 1921,
+        "hash": "b0fb6e41154d035db76b0950b88a1be13495c64a"
+      },
+      "config.json": {
+        "bytes": 2422,
+        "hash": "477b6b873626429b09b7a61a57026bacdb824879"
+      },
+      "generation_config.json": {
+        "bytes": 250,
+        "hash": "42c2b9b1b90418714b53765425d19b6ebef69ede"
+      },
+      "model.safetensors": {
+        "bytes": 564756357,
+        "hash": "f2f6c7d47702ff49b4b17d94f1876d92e136d6abfd74cc2364ddf0769764790f"
+      },
+      "model.safetensors.index.json": {
+        "bytes": 121012,
+        "hash": "8470934bcc027f6bdd2649b41f49b47b53942cb7"
+      },
+      "processor_config.json": {
+        "bytes": 1187,
+        "hash": "4a1748576c0244f653a3ca291a5f387b19f66460"
+      },
+      "special_tokens_map.json": {
+        "bytes": 4086,
+        "hash": "33344ee8224d3570e8cb99f7325e278a89139929"
+      },
+      "tokenizer.json": {
+        "bytes": 1816684,
+        "hash": "16371a71ddd4380f565fff11ee3faed9a746fc43"
+      },
+      "tokenizer_config.json": {
+        "bytes": 4238,
+        "hash": "fe9d73ee297dc8a7f1e8eb8b41d5c123ddfcc838"
+      }
+    }
+  },
+  "cohere-transcribe-2.0-6bit": {
+    "revision": "5084d9c8cb806833dbd92568fb333dfb12a4c49a",
+    "files": {
+      "alignment_tokenizer/tokenizer.json": {
+        "bytes": 1639617,
+        "hash": "6945f556ff731cf5188098aaefa083aac70f6ad3"
+      },
+      "alignment_tokenizer/tokenizer_config.json": {
+        "bytes": 269,
+        "hash": "01ee1ee7e4ef6e812a7b5cc8e14b72a440db3a8e"
+      },
+      "chat_template.jinja": {
+        "bytes": 1921,
+        "hash": "b0fb6e41154d035db76b0950b88a1be13495c64a"
+      },
+      "config.json": {
+        "bytes": 2424,
+        "hash": "74bb1b9f7cceb10c1c5e63d68f3167ef788bc34f"
+      },
+      "generation_config.json": {
+        "bytes": 250,
+        "hash": "42c2b9b1b90418714b53765425d19b6ebef69ede"
+      },
+      "model.safetensors": {
+        "bytes": 2095739688,
+        "hash": "dcf851bfeab9fdba574b3427e75620da818b1ad3d6f56a2392b1c75f98dc6ba1"
+      },
+      "model.safetensors.index.json": {
+        "bytes": 238569,
+        "hash": "9a4bcc65aed36392f797047795446cb2988c78e5"
+      },
+      "processor_config.json": {
+        "bytes": 1187,
+        "hash": "4a1748576c0244f653a3ca291a5f387b19f66460"
+      },
+      "special_tokens_map.json": {
+        "bytes": 4086,
+        "hash": "33344ee8224d3570e8cb99f7325e278a89139929"
+      },
+      "tokenizer.json": {
+        "bytes": 1816684,
+        "hash": "16371a71ddd4380f565fff11ee3faed9a746fc43"
+      },
+      "tokenizer_config.json": {
+        "bytes": 4238,
+        "hash": "fe9d73ee297dc8a7f1e8eb8b41d5c123ddfcc838"
+      }
+    }
   }
 }

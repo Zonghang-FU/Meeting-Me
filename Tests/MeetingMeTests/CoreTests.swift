@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Carbon.HIToolbox
 import MeetingMeRAG
@@ -528,6 +529,8 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(export, "[00:00:00.000] 对方  前\n[00:01:01.250] 我  后")
     }
     func testStorageSeparatesSettingsAndMeetings() {
+        XCTAssertTrue(Store.isTestHost)
+        XCTAssertTrue(Store.root.path.hasPrefix(FileManager.default.temporaryDirectory.path + "/"))
         XCTAssertEqual(Store.preferences.deletingLastPathComponent().lastPathComponent, "Settings")
         XCTAssertEqual(Store.draft.deletingLastPathComponent().lastPathComponent, "Settings")
         XCTAssertEqual(Meeting().folder.deletingLastPathComponent().lastPathComponent, "Meetings")
@@ -1367,6 +1370,54 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(splitZh.count, 2)
         XCTAssertTrue(splitZh[0].hasSuffix("，") || splitZh[0].hasSuffix("；"))
     }
+    func testSubtitleControlsLeaveCaptionFrameFixedAtScreenEdges() {
+        let screen = NSRect(x: -1440, y: 0, width: 1440, height: 900)
+        var settings = Settings()
+        settings.windowTranslation = false
+        settings.subtitleFontSize = 12
+        settings.subtitleLines = 1
+        let height = CaptionMetrics.height(settings, subtitles: true) + 2 * CaptionMetrics.subtitleInset
+        XCTAssertEqual(height, 30)
+        for y in [CGFloat(8), 400, screen.maxY - height - 8] {
+            let captions = NSRect(x: -1000, y: y, width: 700, height: height)
+            for banners in 0...2 {
+                for toolbar in [true, false] {
+                    var controls = SubtitleControls(toolbar: toolbar, banners: banners)
+                    let window = controls.windowFrame(around: captions, visible: screen)
+                    XCTAssertTrue(screen.contains(window))
+                    XCTAssertEqual(controls.captionFrame(in: window), captions)
+                    XCTAssertEqual(window.width, captions.width)
+                }
+            }
+        }
+    }
+
+    @MainActor func testSubtitleTranslationHoldsWrappedRowUntilRefilled() {
+        _ = NSApplication.shared
+        let scroll = CaptionHistory.makeScroll()
+        let row = CaptionMetrics.row(16)
+        scroll.setFrameSize(NSSize(width: 180, height: row * 2))
+        func display(_ value: String, _ mode: TranslationLayout? = .natural) -> CGFloat {
+            scroll.refresh(CaptionHistory(content: value, size: 16, light: false, stabilizedTranslation: mode))
+            scroll.layoutSubtreeIfNeeded()
+            XCTAssertEqual(scroll.text.string, value)
+            return scroll.contentView.bounds.minY
+        }
+        let short = "One\nTwo\nBonjour"
+        let wrapped = short + " à toutes et à tous."
+        let before = display(short)
+        let advanced = display(wrapped)
+        XCTAssertEqual(advanced - before, row, accuracy: 1)
+        XCTAssertEqual(display(short), advanced)
+        XCTAssertEqual(display(short + " !"), advanced)
+        XCTAssertEqual(display(wrapped), advanced)
+        XCTAssertEqual(display(short, .threeSpaces), before)
+        XCTAssertEqual(display(wrapped, nil), advanced)
+        XCTAssertEqual(display(short, nil), before)
+        scroll.setFrameSize(NSSize(width: 180, height: row))
+        XCTAssertEqual(display(wrapped) - display(short), row, accuracy: 1)
+    }
+
     @MainActor func testIndependentModeLinesContinuousTranslationNoOverlaySpeakerAndFrameClamping() {
         // 1. Meeting mode and Captions mode keep independent font sizes and transcript/translation line counts.
         var s = Settings()
@@ -1390,7 +1441,9 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(s.effectiveTranslatedLines(subtitles: true), 3)
         XCTAssertNotEqual(CaptionMetrics.height(s, subtitles: true), CaptionMetrics.height(s, subtitles: false))
 
-        // 2. Floating overlay sourceText & targetText omit speaker labels, and translationLineBreaks toggles "\n" vs "    ".
+        // 2. Overlay layout changes invalidate the display cache without touching stored text.
+        // Never allow this test to write to a developer's real preferences.
+        guard Store.isTestHost else { return XCTFail("Missing isolated test storage") }
         let session = Session()
         session.settings = s
         session.lines = [
@@ -1408,7 +1461,16 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertFalse(session.targetText.contains("麦克风"))
 
         session.settings.translationLineBreaks = false
-        XCTAssertEqual(session.targetText, "大家好。    各位好。")
+        XCTAssertEqual(session.targetText, "大家好。   各位好。")
+        session.settings.translationWideSpacing = false
+        XCTAssertEqual(session.targetText, "大家好。各位好。")
+        session.translations = [Line(time: 1, speaker: "", text: "Bonjour.\r\nBienvenue.")]
+        session.translating[.mic] = Line(time: 2, speaker: "", text: "Hello.")
+        XCTAssertEqual(session.targetText, "Bonjour. Bienvenue. Hello.")
+        session.settings.translationWideSpacing = true
+        XCTAssertEqual(session.targetText, "Bonjour.   Bienvenue.   Hello.")
+        session.settings.translationLineBreaks = true
+        XCTAssertEqual(session.targetText, "Bonjour.\r\nBienvenue.\nHello.")
 
         // 3. Clamped window frame prevents negative-Y off-screen disappearance on resize & disconnected displays.
         let screen = NSRect(x: 0, y: 0, width: 1728, height: 1040)

@@ -19,7 +19,9 @@ Traducción local casi humana · Transcripción GPU en vivo · Micro-RAG local �
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [✨ Funciones](#recorrido-completo-de-funciones) · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía completa](GUIDE.es.md)
 
-<br>
+> **Novedad de la versión 3.0 · Traducción en directo con Apple Intelligence**
+>
+> Elige **Apple Foundation Models** en **Ajustes → Traducir** para traducir en tu Mac con macOS 26 o posterior. Meeting Me comprueba que Apple Intelligence esté activado, que el modelo esté listo y que admita el idioma de destino. También puedes generar resúmenes de reuniones en tu Mac.
 
 <img src="docs/images/panel.png" width="700" alt="Panel flotante de Meeting Me en modo oculto mostrando transcripción bilingüe, botón RAG activado, respuesta con código Python y citas RAG">
 
@@ -30,6 +32,14 @@ Sigue una reunión de dos horas en otro idioma con subtítulos fluidos, retroced
 **¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **`Hy-MT3 1.8B` local (GPU Metal, sin Ollama)**, **Ollama** o **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada. Incluye interfaz nativa en **español, inglés, francés y chino simplificado** (si tu idioma de macOS no está entre los cuatro, usa **inglés** automáticamente), con un idioma de respuesta IA (`{targetlanguage}`) independiente.
 
 ---
+
+## Subtítulos fluidos con modelos sin procesamiento en directo nativo
+
+[**Cohere Transcribe 2.0**](https://cohere.com/) está disponible en dos versiones, **2B** y **Nano (450M)**. Ambas funcionan en local con MLX o Core ML en la aplicación distribuida.
+
+**La mejora de fluidez se nota sobre todo cuando alguien habla sin parar.** El texto aparece mientras la persona habla. Si el modelo corrige la puntuación, las palabras ya no saltan de un párrafo a otro. Meeting Me tiene en cuenta las pausas y los finales de frase para que el traductor reciba frases más completas. Puedes activar la detección de voz **Silero VAD** y fijar una duración máxima de **5 a 30 segundos** por segmento. Estas mejoras se aplican a los dos modelos de Cohere en directo. Las grabaciones importadas se procesan por separado.
+
+> **Prueba de resistencia de 15 horas en un MacBook Pro con M1 Max** — Ejecutamos **Transcribe 2.0 2B** para transcribir y **Hy-MT3 1.8B** para traducir al mismo tiempo, íntegramente en el Mac. Ambos modelos se mantuvieron estables durante las 15 horas. No observamos ningún problema.
 
 ## 🌍 Traducción bilingüe local de altísimo rendimiento — Muy superior a Teams y Google Meet
 
@@ -47,12 +57,12 @@ La traducción integrada de **Microsoft Teams**, **Google Meet** o **Zoom** suel
 
 Meeting Me incluye gratis protección al compartir pantalla, transcripción local en GPU Apple Silicon, subtítulos bilingües, base documental Micro-RAG modular, prompts editables y asistente IA con contexto completo en una app Mac nativa ligera por **$0**.
 
-| Lo que te importa | Meeting Me 2.0 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
+| Lo que te importa | Meeting Me 3.0 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ Modo oculto y protección | **¡100 % gratis e integrado!** Protección de captura (`sharingType = .none`), ocultación breve, paso de clic y retención, icono del Dock, atajos globales | Muy caro — el modo oculto (**Pro + Undetectability**) cuesta **$249.99** |
 | 📚 Base documental Micro-RAG local | **Integrado y desactivable.** Indexa carpetas completas (PDF/DOCX/MD/Código) + reuniones pasadas con GGUF local, Ollama o APIs con rerank de 3 niveles | Limitado en Starter |
 | ⏱️ Reuniones largas y preguntas sin fin | **Gratis, sin cuotas locales ni límites de minutos** | Starter limita respuestas IA y notas |
-| 🧠 Libertad total de modelos | **Tú decides:** 100 % local gratis o tus claves en **12 proveedores IA** y **14 motores STT** | Atado a planes mensuales |
+| 🧠 Libertad total de modelos | **Tú decides:** 100 % local gratis o tus claves en **12 proveedores IA** y **motores de transcripción locales y en la nube** | Atado a planes mensuales |
 | ✍️ Prompts e idioma de respuesta | **Edita cada botón y prompt**, con `{targetlanguage}` independiente y conmutación arrastrando modelos | Valores alojados por defecto |
 | 🔐 Privacidad y cero procesos residuales | **Bóveda única en el Llavero de macOS**, archivos locales, cero bots y cero procesos en segundo plano al salir | Procesamiento en la nube |
 
@@ -62,7 +72,7 @@ Meeting Me incluye gratis protección al compartir pantalla, transcripción loca
 
 ## ⚡ Arquitectura nativa Mac ultraligera
 
-Escrito en **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5 y Accelerate vDSP** en solo **~19 MB** — cero Electron, cero pesos incluidos, cero dependencias externas de RAG y **cero procesos residuales** al cerrar o salir de la app.
+La aplicación nativa está desarrollada en Swift con SwiftUI, AppKit, Core Audio, SQLite FTS5 y Accelerate y ocupa unos 10 MB. La aplicación incluye Silero VAD. Los modelos de transcripción y de lenguaje se descargan por separado.
 
 - **Todo bajo demanda:** si solo usas Apple Speech, no necesitas Python, `uv` ni `llama-server`. Para MLX o RAG local GGUF, Meeting Me descarga automáticamente `uv` oficial o `llama-server` Metal con barra de progreso en tiempo real (etapa + MB/MB).
 - **Módulo RAG completamente aislado:** al apagar el interruptor general de RAG, usa **0 procesos y 0 MB de RAM**.
@@ -70,6 +80,7 @@ Escrito en **Swift, SwiftUI, AppKit, Core Audio, SQLite3 FTS5 y Accelerate vDSP*
 | Necesidad de transcripción | Motores compatibles |
 | --- | --- |
 | 🏃 Listo al instante | **Apple Speech (`SpeechAnalyzer`)** — paquetes sin conexión macOS 26.0+ con detección automática |
+| Transcripción local | **Cohere Transcribe 2.0 (2B)** · **Transcribe 2.0 Nano (450M)** · MLX / Core ML |
 | 🚀 Máxima velocidad GPU Apple Silicon | **MLX** — **Nemotron 3.5**, **Qwen3-ASR 0.6B**, **Qwen3-ASR 1.7B** (instala `uv` independiente + Python 3.12 aislado automáticamente) |
 | 🧩 Aceleración del sistema | **Core ML** — **Nemotron 3.5** |
 | ☁️ Nube y autoalojado | **Deepgram (Streaming Nova-3)**, **Soniox (Streaming)**, **OpenAI Whisper**, **Groq**, **ElevenLabs (Scribe v2)**, **Azure Speech**, **IBM Watson**, **NVIDIA Riva / NIM**, **Google Cloud** y **whisper.cpp** local |
@@ -94,7 +105,7 @@ Elige entre **Online Meeting** (audio del sistema + micrófono separados), **In-
 
 ### 02 · 🎬 Modo Subtítulos bilingües independiente (`Live Translate`)
 
-¿Clases, charlas o vídeos en otro idioma? Activa **Captions Mode** para una barra flotante bilingüe con **tamaño de fuente y líneas independientes** del modo Reunión, opción de **traducción continua en línea sin saltos de línea** para leer más rápido, opacidad, tema oscuro/claro y opción **sin guardado en Historial**. Compatible con **Hy-MT3 1.8B** (GPU Metal local, macOS 15+), **Apple sin conexión** (macOS 26.0+), **Google Live Translate**, **Google Translate**, **DeepL** y **Ollama** local.
+Pasa el cursor sobre los subtítulos para ver la barra de herramientas. Los subtítulos permanecen en su sitio al abrir los ajustes. Si la traducción se acorta por un momento, la última línea queda libre para evitar saltos. El tamaño de letra y el número de líneas de transcripción y traducción son independientes del modo Reunión. Elige entre espaciado natural y tres espacios para la traducción continua. También puedes cambiar el tema y la opacidad o traducir sin guardar el historial.
 
 <p align="center"><img src="docs/images/subtitles.png" width="760" alt="Barra flotante independiente de subtítulos bilingües"></p>
 
@@ -156,9 +167,9 @@ Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech 
 
 ### Opción 1 · Descargar app precompilada *(sin Xcode)*
 
-1. Descarga `Meeting-Me-v2.2.1-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Descarga `Meeting-Me-v3.0-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Arrastra `Meeting Me.app` a `/Applications`.
-3. Abre Meeting Me desde Aplicaciones. La versión 2.2.1 está firmada con Developer ID y notarizada por Apple.
+3. Abre Meeting Me desde Aplicaciones. La versión 3.0 está firmada con Developer ID y notarizada por Apple.
 
 ### Opción 2 · Compilar desde el código fuente
 

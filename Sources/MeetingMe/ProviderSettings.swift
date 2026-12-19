@@ -341,6 +341,15 @@ struct ModelSettings: View {
                     }
                 }
 
+                Picker(tr("会议总结模型", en: "Meeting summary model", fr: "Modèle de compte rendu", es: "Modelo de resumen", in: l),
+                       selection: $s.settings.useAFMSummary) {
+                    Text(tr("跟随 AI 模型优先级", en: "Use AI model priority", fr: "Suivre la priorité des modèles", es: "Usar prioridad de modelos", in: l)).tag(false)
+                    Text("Apple Foundation Models").tag(true)
+                }
+                if s.settings.useAFMSummary {
+                    AFMStatus(language: l)
+                }
+
                 // Auto-summary preference card
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

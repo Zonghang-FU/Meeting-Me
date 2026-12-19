@@ -29,6 +29,8 @@ def install(name):
     for filename in sorted(manifest["files"], key=lambda key: key == "model.safetensors"):
         spec = manifest["files"][filename]
         target = folder / filename
+        if name.startswith("cohere-transcribe-2.0-"):
+            target.parent.mkdir(parents=True, exist_ok=True)
         if valid(target, spec):
             continue
         print(f"[STAGE] file:{filename}", flush=True)

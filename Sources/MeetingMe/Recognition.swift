@@ -35,7 +35,7 @@ enum Recognition {
     }
     static func recognizeOnce(
         _ frames: AsyncStream<Frame>, _ settings: Settings, _ src: Source, _ emit: @escaping Emit,
-        _ committed: @escaping @MainActor (Double) -> Void
+        _ committed: @escaping @MainActor (Double) -> Void, file: Bool = false, warn: @escaping Notice = { _ in }
     ) async throws {
         let lang = settings.language(src)
         switch settings.asr {
@@ -45,6 +45,9 @@ enum Recognition {
             } else {
                 try await apple(frames, lang, emit)
             }
+        case .cohereNano, .cohere, .cohereMLXNano, .cohereMLX:
+            try await CohereSpeech.run(frames, engine: settings.asr, language: lang,
+                                       profile: file ? nil : settings.liveASRProfile, warn: warn, commit: committed, emit: emit)
         case .qwenSmall, .qwenLarge:
             try await qwen(frames, model: settings.asr == .qwenSmall ? .small : .large, language: lang, emit: emit)
         case .soniox: try await Sockets.soniox(frames, settings, lang, emit, committed)

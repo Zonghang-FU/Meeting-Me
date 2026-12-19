@@ -82,7 +82,11 @@ struct Prompt {
                 in: lang)
             system = guardPrefix + settings.prompt(action)
             let fullKey = tr("完整转录", en: "full_transcript", fr: "transcription_complete", es: "transcripcion_completa", in: lang)
-            user = try Self.json([fullKey: sorted.map(render)])
+            if settings.useAFMSummary {
+                user = sorted.map(render).joined(separator: "\n")
+            } else {
+                user = try Self.json([fullKey: sorted.map(render)])
+            }
             return
         }
         system = Self.policy(in: lang, targetLanguage: targetLang)
