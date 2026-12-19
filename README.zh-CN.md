@@ -219,3 +219,9 @@ open "dist/Meeting Me.app"
 - **100% 本地数据主权：** 录音、转录、纪要与 RAG 向量库均保存在 `~/Documents/Meeting Me/{Settings, Meetings, Embedding}`，零遥测、无会议机器人。
 - **退出零后台驻留：** 非会议状态下关闭主窗口或退出应用时，同步彻底终止所有本地推理子进程（`llama-server` 与 `mlx_worker.py`），绝不遗留后台常驻进程。
 - 开始前请确认参会者知情同意，并遵守会议、考试或面试规则。若追求 100% 离线，请同时检查主/备服务、自动总结、自动检查更新及 iCloud 文稿同步设置。
+
+## 许可证
+
+Copyright © 2026 Zonghang FU
+
+Meeting Me 整个项目采用 [GNU 通用公共许可证第 3 版](LICENSE)（仅限第 3 版，`GPL-3.0-only`），覆盖项目自有的源代码、脚本、文档和资源。第三方组件和模型沿用各自的许可证。此前按 MIT 许可证分发的副本仍保留原有授权。

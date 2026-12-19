@@ -187,3 +187,9 @@ Consulta [📖 GUIDE.es.md](GUIDE.es.md) para Core ML, AEC3, detalles de RAG, so
 - **Llavero de macOS (Keychain):** todas las claves API y cuentas de servicio de Google Cloud se cifran en una bóveda única (`local.meetingme.desktop`), nunca en texto plano.
 - **Tus archivos son tuyos:** `~/Documents/Meeting Me/{Settings, Meetings, Embedding}` — cero telemetría, cero bots en la llamada y **cierre síncrono de todos los procesos locales (`llama-server`, `mlx_worker.py`) al salir**.
 - Obtén el consentimiento de los participantes y respeta las normas de tu reunión, examen o entrevista.
+
+## Licencia
+
+Copyright © 2026 Zonghang FU
+
+Meeting Me se distribuye bajo la [Licencia Pública General de GNU, solo la versión 3](LICENSE) (`GPL-3.0-only`). Esta licencia cubre el código fuente, los scripts, la documentación y los recursos propios del proyecto. Los componentes y modelos de terceros conservan sus respectivas licencias. Las copias distribuidas anteriormente bajo la licencia MIT conservan los permisos originales.

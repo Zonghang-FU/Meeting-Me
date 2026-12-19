@@ -187,3 +187,9 @@ Voir [📖 GUIDE.fr.md](GUIDE.fr.md) pour les détails complets (Core ML, AEC3, 
 - **Trousseau macOS (Keychain) :** toutes les clés API et comptes de service Google Cloud sont chiffrés dans un coffre unique (`local.meetingme.desktop`), jamais en clair sur disque.
 - **Vos données restent chez vous :** `~/Documents/Meeting Me/{Settings, Meetings, Embedding}` — zéro télémétrie, aucun bot en réunion, et **arrêt synchrone de tous les processus locaux (`llama-server`, `mlx_worker.py`) dès la fermeture**.
 - Pensez à obtenir le consentement des participants et à respecter les règles de vos réunions, examens ou entretiens.
+
+## Licence
+
+Copyright © 2026 Zonghang FU
+
+Meeting Me est distribué sous la [licence publique générale GNU, version 3 uniquement](LICENSE) (`GPL-3.0-only`). Elle couvre le code source, les scripts, la documentation et les ressources propres au projet. Les composants et modèles tiers conservent leurs licences respectives. Les droits accordés sur les copies précédemment distribuées sous licence MIT restent en vigueur.

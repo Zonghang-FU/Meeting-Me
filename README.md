@@ -219,3 +219,9 @@ Read [📖 GUIDE.en.md](GUIDE.en.md) for Core ML builds, WebRTC AEC3 compilation
 - **100% Local Data Ownership:** Recordings, transcripts, summaries, and RAG vector stores live under `~/Documents/Meeting Me/{Settings, Meetings, Embedding}`. Zero telemetry, zero meeting bots.
 - **Zero Background Footprint on Quit:** Closing the main window when idle or quitting Meeting Me synchronously shuts down all local worker processes (`llama-server` and `mlx_worker.py`) — nothing stays running in the background.
 - Always obtain participant consent and follow your meeting, exam, or interview policies. For strictly offline use, review your primary/fallback engines, auto-summary, auto-update, and iCloud Drive sync settings.
+
+## License
+
+Copyright © 2026 Zonghang FU
+
+Meeting Me is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This applies to the project’s own source code, scripts, documentation and assets. Third-party components and models retain their respective licenses. Copies previously distributed under the MIT License retain those permissions.
