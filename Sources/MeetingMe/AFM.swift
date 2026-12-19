@@ -8,9 +8,7 @@ struct AFMStatus: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { _ in
             let issue = AFM.issue(language, target: target)
-            Label(issue ?? tr("端侧可用 · 不会转发至云端", en: "Ready on device · No cloud fallback",
-                              fr: "Disponible sur cet appareil · Sans recours au cloud",
-                              es: "Disponible en el dispositivo · Sin respaldo en la nube", in: language),
+            Label(issue ?? tr("端侧可用 · 不会转发至云端", en: "Ready on device · No cloud fallback", in: language),
                   systemImage: issue == nil ? "checkmark.circle" : "exclamationmark.triangle")
                 .font(.caption).foregroundStyle(issue == nil ? Color.secondary : Color.orange)
         }
@@ -20,23 +18,23 @@ struct AFMStatus: View {
 enum AFM {
     static func issue(_ l: AppLanguage, target: String? = nil) -> String? {
         guard #available(macOS 26, *) else {
-            return tr("需要 macOS 26 或更高版本", en: "Requires macOS 26 or later", fr: "Nécessite macOS 26 ou ultérieur", es: "Requiere macOS 26 o posterior", in: l)
+            return tr("需要 macOS 26 或更高版本", en: "Requires macOS 26 or later", in: l)
         }
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
             if let target, !model.supportsLocale(Locale(identifier: target)) {
-                return tr("不支持此目标语言", en: "Unsupported target language", fr: "Langue cible non prise en charge", es: "Idioma de destino no compatible", in: l)
+                return tr("不支持此目标语言", en: "Unsupported target language", in: l)
             }
             return nil
         case .unavailable(.appleIntelligenceNotEnabled):
-            return tr("请在系统设置中启用 Apple Intelligence", en: "Enable Apple Intelligence in System Settings", fr: "Activez Apple Intelligence dans Réglages Système", es: "Activa Apple Intelligence en Ajustes del Sistema", in: l)
+            return tr("请在系统设置中启用 Apple Intelligence", en: "Enable Apple Intelligence in System Settings", in: l)
         case .unavailable(.modelNotReady):
-            return tr("系统模型尚未就绪，请稍后重试", en: "Model not ready. Try again later.", fr: "Modèle en préparation. Réessayez plus tard.", es: "Modelo en preparación. Inténtalo más tarde.", in: l)
+            return tr("系统模型尚未就绪，请稍后重试", en: "Model not ready. Try again later.", in: l)
         case .unavailable(.deviceNotEligible):
-            return tr("此设备不支持 Apple Intelligence", en: "This device does not support Apple Intelligence", fr: "Appareil incompatible avec Apple Intelligence", es: "Dispositivo incompatible con Apple Intelligence", in: l)
+            return tr("此设备不支持 Apple Intelligence", en: "This device does not support Apple Intelligence", in: l)
         default:
-            return tr("端侧模型不可用", en: "On-device model unavailable", fr: "Modèle local indisponible", es: "Modelo local no disponible", in: l)
+            return tr("端侧模型不可用", en: "On-device model unavailable", in: l)
         }
     }
 
@@ -96,7 +94,7 @@ enum AFM {
         let finalRoom = budget - 1100 - (try await size(final))
         let noteRoom = budget - 450 - (try await size(notes))
         guard finalRoom >= 1024, noteRoom >= 1024 else {
-            throw Failure(tr("请缩短总结提示词", en: "Shorten the summary instructions", fr: "Raccourcissez la consigne", es: "Acorta las instrucciones", in: l))
+            throw Failure(tr("请缩短总结提示词", en: "Shorten the summary instructions", in: l))
         }
         // Preserve the most recent corrections verbatim across lossy reduction rounds.
         var opening = String(prompt.user.prefix(350))
@@ -112,7 +110,7 @@ enum AFM {
             closing = String(closing[closing.index(after: newline)...])
         }
         var input = prompt.user
-        let title = tr("本地总结", en: "On-device summary", fr: "Résumé local", es: "Resumen local", in: l)
+        let title = tr("本地总结", en: "On-device summary", in: l)
         for round in 1...16 {
             try Task.checkCancellation()
             var pending = [input], chunks = [String]()
@@ -141,6 +139,6 @@ enum AFM {
             }
             input = summaries.joined(separator: "\n\n")
         }
-        throw Failure(tr("会议过长，请分段重试", en: "Meeting too long. Split it and retry.", fr: "Réunion trop longue. Divisez-la.", es: "Reunión demasiado larga. Divídela.", in: l))
+        throw Failure(tr("会议过长，请分段重试", en: "Meeting too long. Split it and retry.", in: l))
     }
 }

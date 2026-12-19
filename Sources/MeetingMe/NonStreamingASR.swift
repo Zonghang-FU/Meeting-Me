@@ -115,9 +115,7 @@ enum NonStreamingASR {
         var detector: SpeechActivity?
         func fallBackToLevel() async {
             detector = nil
-            await warn(tr("人声检测不可用，已改用音量判断停顿。", en: "VAD unavailable. Using audio levels for pauses.",
-                          fr: "Détection vocale indisponible. Pauses détectées par le volume.",
-                          es: "VAD no disponible. Las pausas se detectan por volumen."))
+            await warn(tr("人声检测不可用，已改用音量判断停顿。", en: "VAD unavailable. Using audio levels for pauses."))
         }
         if profile.useVAD {
             do { detector = try SpeechActivity() } catch { await fallBackToLevel() }

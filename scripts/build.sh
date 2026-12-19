@@ -15,11 +15,15 @@ app="$stage/Meeting Me.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp Resources/{mlx_worker.py,download_qwen.py,qwen-models.json,cohere-transcribe-*.json,Launch.icns} scripts/install-mlx.sh "$app/Contents/Resources/"
 cp -R Resources/silero-vad-unified-v6.0.0.mlmodelc Resources/Silero-VAD-LICENSE.txt "$app/Contents/Resources/"
+cp -R Sources/MeetingMe/Languages "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/Meeting-Me-LICENSE.txt"
 cp Resources/Info.plist "$app/Contents/"
 cp "$bin/MeetingMe" "$app/Contents/MacOS/"
 swift scripts/icon.swift "$stage/AppIcon.iconset"
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+if [[ -f Vendor/AEC3/MeetingMeAEC3.xcframework/Info.plist ]]; then
+  cp Resources/Sonora-LICENSE.txt "$app/Contents/Resources/"
+fi
 if [[ -d Vendor/FluidAudio ]]; then
   cp -R Vendor/FluidAudio/{LICENSE,ThirdPartyLicenses} "$app/Contents/Resources/"
 fi

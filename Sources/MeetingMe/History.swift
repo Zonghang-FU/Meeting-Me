@@ -165,11 +165,11 @@ private enum HistoryTab: CaseIterable, Hashable {
     case transcript, translation, summary, qa, context
     func title(in lang: AppLanguage) -> String {
         switch self {
-        case .transcript: return tr("转录", en: "Transcript", fr: "Transcription", es: "Transcripción", in: lang)
-        case .translation: return tr("译文", en: "Translation", fr: "Traduction", es: "Traducción", in: lang)
-        case .summary: return tr("总结", en: "Summary", fr: "Compte rendu", es: "Resumen", in: lang)
-        case .qa: return tr("问答", en: "Q&A", fr: "Q&R", es: "Preguntas", in: lang)
-        case .context: return tr("背景", en: "Context", fr: "Contexte", es: "Contexto", in: lang)
+        case .transcript: return tr("转录", en: "Transcript", in: lang)
+        case .translation: return tr("译文", en: "Translation", in: lang)
+        case .summary: return tr("总结", en: "Summary", in: lang)
+        case .qa: return tr("问答", en: "Q&A", in: lang)
+        case .context: return tr("背景", en: "Context", in: lang)
         }
     }
 }
@@ -225,10 +225,10 @@ private struct LyricLineRow: View {
         .onHover { hovered = $0 }
         .onTapGesture { onTap() }
         .contextMenu {
-            Button(tr("从此处播放", en: "Play from Here", fr: "Lire à partir d'ici", es: "Reproducir desde aquí", in: lang)) {
+            Button(tr("从此处播放", en: "Play from Here", in: lang)) {
                 onPlayFromHere()
             }
-            Button(tr("复制此句", en: "Copy Line", fr: "Copier la ligne", es: "Copiar línea", in: lang)) {
+            Button(tr("复制此句", en: "Copy Line", in: lang)) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(line.text, forType: .string)
             }
@@ -351,20 +351,20 @@ struct History: View {
         let l = s.lang
         content
             .alert(
-                tr("删除会议记录？", en: "Delete meeting record?", fr: "Supprimer cette réunion ?", es: "¿Eliminar registro de reunión?", in: l),
+                tr("删除会议记录？", en: "Delete meeting record?", in: l),
                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                 presenting: deleting
             ) { item in
                 Button(
                     trashFiles
-                        ? tr("移到废纸篓", en: "Move to Trash", fr: "Placer dans la Corbeille", es: "Mover a la Papelera", in: l)
-                        : tr("从历史移除", en: "Remove from History", fr: "Retirer de l'historique", es: "Quitar del historial", in: l),
+                        ? tr("移到废纸篓", en: "Move to Trash", in: l)
+                        : tr("从历史移除", en: "Remove from History", in: l),
                     role: .destructive
                 ) {
                     player.stop()
                     s.removeMeeting(item, trashFiles: trashFiles)
                 }
-                Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l), role: .cancel) {}
+                Button(tr("取消", en: "Cancel", in: l), role: .cancel) {}
             } message: { item in
                 Text(
                     item.displayTitle + "\n"
@@ -372,14 +372,10 @@ struct History: View {
                             ? tr(
                                 "整个会议文件夹将移到废纸篓，包括录音、转录和截图。导入的源文件保留。",
                                 en: "The entire meeting folder will be moved to Trash, including recordings, transcripts, and screenshots. Original imported files stay untouched.",
-                                fr: "Tout le dossier de la réunion sera déplacé dans la Corbeille, y compris les enregistrements, transcriptions et captures. Les fichiers importés d'origine restent intacts.",
-                                es: "Toda la carpeta de la reunión se moverá a la Papelera, incluidas grabaciones, transcripciones y capturas. Los archivos originales importados no se borran.",
                                 in: l)
                             : tr(
                                 "录音、转录和其他文件保存在原目录。",
                                 en: "Recordings, transcripts, and other files remain in their folder.",
-                                fr: "Les enregistrements, transcriptions et autres fichiers restent dans leur dossier.",
-                                es: "Las grabaciones, transcripciones y demás archivos se conservan en su carpeta.",
                                 in: l))
                 )
             }
@@ -387,15 +383,13 @@ struct History: View {
                 tr(
                     "删除选中的 \(selectedMeetings.count) 条会议记录？",
                     en: "Delete \(selectedMeetings.count) selected meetings?",
-                    fr: "Supprimer les \(selectedMeetings.count) réunions sélectionnées ?",
-                    es: "¿Eliminar las \(selectedMeetings.count) reuniones seleccionadas?",
                     in: l),
                 isPresented: $confirmingBatchDelete
             ) {
                 Button(
                     trashFiles
-                        ? tr("全部移到废纸篓", en: "Move All to Trash", fr: "Tout placer dans la Corbeille", es: "Mover todo a la Papelera", in: l)
-                        : tr("批量从历史移除", en: "Remove Selected", fr: "Retirer la sélection", es: "Quitar seleccionadas", in: l),
+                        ? tr("全部移到废纸篓", en: "Move All to Trash", in: l)
+                        : tr("批量从历史移除", en: "Remove Selected", in: l),
                     role: .destructive
                 ) {
                     let targets = selectedMeetings
@@ -404,21 +398,17 @@ struct History: View {
                     selectedIDs.removeAll()
                     if s.archives.isEmpty { selecting = false }
                 }
-                Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l), role: .cancel) {}
+                Button(tr("取消", en: "Cancel", in: l), role: .cancel) {}
             } message: {
                 Text(
                     trashFiles
                         ? tr(
                             "所选 \(selectedMeetings.count) 个会议文件夹都将移到废纸篓，包括录音、转录和截图。系统设置文件夹不受影响，导入的源文件保留。",
                             en: "All \(selectedMeetings.count) selected meeting folders will be moved to Trash, including recordings, transcripts, and screenshots. Settings and original imported files remain untouched.",
-                            fr: "Les \(selectedMeetings.count) dossiers sélectionnés seront placés dans la Corbeille (audio, transcriptions, captures). Les réglages et fichiers importés d'origine restent intacts.",
-                            es: "Las \(selectedMeetings.count) carpetas seleccionadas se moverán a la Papelera (audio, transcripciones, capturas). Los ajustes y archivos originales importados permanecen intactos.",
                             in: l)
                         : tr(
                             "仅从历史记录中批量移除，录音、转录和会议文件仍保留在 Meetings 目录。",
                             en: "Removes selected entries from history only; recordings and files remain in the Meetings folder.",
-                            fr: "Retire uniquement les éléments de l'historique ; les fichiers restent dans le dossier Meetings.",
-                            es: "Solo quita los elementos del historial; las grabaciones y archivos siguen en la carpeta Meetings.",
                             in: l)
                 )
             }
@@ -432,27 +422,27 @@ struct History: View {
         let l = s.lang
         if s.active || s.changing {
             ContentUnavailableView(
-                tr("请先结束采集", en: "Stop Capture First", fr: "Termine d'abord l'enregistrement", es: "Detén primero la captura", in: l),
+                tr("请先结束采集", en: "Stop Capture First", in: l),
                 systemImage: "waveform",
-                description: Text(tr("保存后可回放录音和查看会议记录。", en: "End and save the session to play recordings and browse history.", fr: "Enregistre la session pour réécouter l'audio et consulter l'historique.", es: "Guarda la sesión para reproducir grabaciones y ver el historial.", in: l)))
+                description: Text(tr("保存后可回放录音和查看会议记录。", en: "End and save the session to play recordings and browse history.", in: l)))
         } else if !s.detail {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Image(systemName: "waveform.badge.plus").font(.title2)
                         VStack(alignment: .leading) {
-                            Text(tr("导入音频", en: "Import Audio", fr: "Importer un fichier audio", es: "Importar audio", in: l)).font(.headline)
+                            Text(tr("导入音频", en: "Import Audio", in: l)).font(.headline)
                             Text(
-                                tr("按当前设置转录并保存为会议 · ", en: "Transcribe with current settings and save as a meeting · ", fr: "Transcrire avec les réglages actuels et enregistrer · ", es: "Transcribir con los ajustes actuales y guardar como reunión · ", in: l)
+                                tr("按当前设置转录并保存为会议 · ", en: "Transcribe with current settings and save as a meeting · ", in: l)
                                     + s.settings.asr.title(in: l) + " · " + s.settings.speech
                             ).font(.caption)
                         }
                         Spacer()
                         if s.importing {
                             ProgressView(value: s.importProgress).frame(width: 100)
-                            Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l)) { s.importJob?.cancel() }
+                            Button(tr("取消", en: "Cancel", in: l)) { s.importJob?.cancel() }
                         } else {
-                            Button(tr("选择文件…", en: "Choose File...", fr: "Choisir un fichier…", es: "Elegir archivo…", in: l)) { s.chooseImport() }.buttonStyle(.borderedProminent)
+                            Button(tr("选择文件…", en: "Choose File...", in: l)) { s.chooseImport() }.buttonStyle(.borderedProminent)
                         }
                     }.padding(15).background(Color.jade.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
 
@@ -462,8 +452,8 @@ struct History: View {
                                 let allSelected = selectedIDs.count == s.archives.count
                                 Button(
                                     allSelected
-                                        ? tr("取消全选", en: "Deselect All", fr: "Tout désélectionner", es: "Deseleccionar todo", in: l)
-                                        : tr("全选", en: "Select All", fr: "Tout sélectionner", es: "Seleccionar todo", in: l)
+                                        ? tr("取消全选", en: "Deselect All", in: l)
+                                        : tr("全选", en: "Select All", in: l)
                                 ) {
                                     if allSelected {
                                         selectedIDs.removeAll()
@@ -475,18 +465,16 @@ struct History: View {
                                     tr(
                                         "已选 \(selectedIDs.count) / \(s.archives.count) 条",
                                         en: "\(selectedIDs.count) of \(s.archives.count) selected",
-                                        fr: "\(selectedIDs.count) sur \(s.archives.count) sélectionnée(s)",
-                                        es: "\(selectedIDs.count) de \(s.archives.count) seleccionada(s)",
                                         in: l)
                                 ).font(.callout).foregroundStyle(.secondary)
                                 Spacer()
                                 Button(
-                                    tr("删除所选", en: "Delete Selected", fr: "Supprimer", es: "Eliminar", in: l),
+                                    tr("删除所选", en: "Delete Selected", in: l),
                                     role: .destructive
                                 ) {
                                     requestBatchRemoval()
                                 }.disabled(selectedIDs.isEmpty || s.importing || s.busy)
-                                Button(tr("完成", en: "Done", fr: "Terminer", es: "Listo", in: l)) {
+                                Button(tr("完成", en: "Done", in: l)) {
                                     selecting = false
                                     selectedIDs.removeAll()
                                 }
@@ -495,8 +483,6 @@ struct History: View {
                                     tr(
                                         "共 \(s.archives.count) 条会议记录",
                                         en: "\(s.archives.count) meetings",
-                                        fr: "\(s.archives.count) réunions",
-                                        es: "\(s.archives.count) reuniones",
                                         in: l)
                                 ).font(.callout).foregroundStyle(.secondary)
                                 Spacer()
@@ -504,7 +490,7 @@ struct History: View {
                                     selecting = true
                                     selectedIDs.removeAll()
                                 } label: {
-                                    Label(tr("批量管理", en: "Select", fr: "Sélectionner", es: "Seleccionar", in: l), systemImage: "checklist")
+                                    Label(tr("批量管理", en: "Select", in: l), systemImage: "checklist")
                                 }.disabled(s.importing || s.busy)
                             }
                         }
@@ -512,7 +498,7 @@ struct History: View {
                     }
 
                     if s.archives.isEmpty {
-                        Text(tr("还没有会议记录", en: "No meeting records yet", fr: "Aucune réunion enregistrée", es: "Todavía no hay reuniones", in: l)).foregroundStyle(.secondary)
+                        Text(tr("还没有会议记录", en: "No meeting records yet", in: l)).foregroundStyle(.secondary)
                     }
                     ForEach(days, id: \.self) { day in
                         let dayMeetings = s.archives.filter { Calendar.current.isDate($0.start, inSameDayAs: day) }
@@ -565,11 +551,11 @@ struct History: View {
                                                 Text(m.displayTitle).font(.headline).lineLimit(2)
                                                 Text(
                                                     (m.imported == true
-                                                        ? tr("导入音频", en: "Imported Audio", fr: "Audio importé", es: "Audio importado", in: l)
+                                                        ? tr("导入音频", en: "Imported Audio", in: l)
                                                         : m.mode.title(in: l))
                                                         + "  ·  "
                                                         + (m.end.map { clockText($0.timeIntervalSince(m.start)) }
-                                                            ?? tr("未正常结束", en: "Incomplete", fr: "Interrompue", es: "Sin finalizar", in: l))
+                                                            ?? tr("未正常结束", en: "Incomplete", in: l))
                                                 ).font(.caption).foregroundStyle(.secondary)
                                             }
                                             Spacer()
@@ -595,7 +581,7 @@ struct History: View {
                                         } label: {
                                             Image(systemName: "trash")
                                         }
-                                        .disabled(s.importing || s.busy).help(tr("删除会议记录", en: "Delete meeting record", fr: "Supprimer la réunion", es: "Eliminar reunión", in: l))
+                                        .disabled(s.importing || s.busy).help(tr("删除会议记录", en: "Delete meeting record", in: l))
                                     }
                                 }
                             }
@@ -610,13 +596,13 @@ struct History: View {
                         Button {
                             s.detail = false
                         } label: {
-                            Label(tr("全部会议", en: "All Meetings", fr: "Toutes les réunions", es: "Todas", in: l), systemImage: "chevron.left")
+                            Label(tr("全部会议", en: "All Meetings", in: l), systemImage: "chevron.left")
                         }
                         Text(s.meeting?.displayTitle ?? "").font(.headline).lineLimit(2)
                         Spacer()
-                        Button(tr("查看文件", en: "Open Folder", fr: "Voir les fichiers", es: "Ver archivos", in: l)) { if let m = s.meeting { NSWorkspace.shared.open(m.folder) } }
-                        Button(tr("删除记录", en: "Delete", fr: "Supprimer", es: "Eliminar", in: l)) { if let m = s.meeting { requestRemoval(m) } }.disabled(s.busy)
-                        Button(tr("总结会议", en: "Summarize", fr: "Résumer", es: "Resumir", in: l)) {
+                        Button(tr("查看文件", en: "Open Folder", in: l)) { if let m = s.meeting { NSWorkspace.shared.open(m.folder) } }
+                        Button(tr("删除记录", en: "Delete", in: l)) { if let m = s.meeting { requestRemoval(m) } }.disabled(s.busy)
+                        Button(tr("总结会议", en: "Summarize", in: l)) {
                             tab = .summary; s.ask(.summary)
                         }.disabled(s.busy || s.lines.isEmpty).buttonStyle(.borderedProminent)
                     }
@@ -641,7 +627,7 @@ struct History: View {
                                         syncScrollIfNeeded(using: proxy, forceReattach: true)
                                     } label: {
                                         Label(
-                                            tr("定位当前", en: "Sync", fr: "Synchroniser", es: "Sincronizar", in: l),
+                                            tr("定位当前", en: "Sync", in: l),
                                             systemImage: "scope"
                                         ).font(.caption)
                                     }.buttonStyle(.bordered).controlSize(.small)
@@ -653,15 +639,15 @@ struct History: View {
                         .padding(10)
                         .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
                     }
-                    Picker(tr("记录", en: "Record", fr: "Détails", es: "Registro", in: l), selection: $tab) {
+                    Picker(tr("记录", en: "Record", in: l), selection: $tab) {
                         ForEach(HistoryTab.allCases, id: \.self) { Text($0.title(in: l)).tag($0) }
                     }
                     .pickerStyle(.segmented).labelsHidden()
                     if tab == .transcript {
                         HStack {
                             Spacer()
-                            Button(tr("复制转录", en: "Copy Transcript", fr: "Copier la transcription", es: "Copiar transcripción", in: l)) { s.exportTranscript(copy: true) }
-                            Button(tr("导出 TXT…", en: "Export TXT...", fr: "Exporter en TXT…", es: "Exportar TXT…", in: l)) { s.exportTranscript(copy: false) }
+                            Button(tr("复制转录", en: "Copy Transcript", in: l)) { s.exportTranscript(copy: true) }
+                            Button(tr("导出 TXT…", en: "Export TXT...", in: l)) { s.exportTranscript(copy: false) }
                         }.disabled(s.lines.isEmpty)
                     }
                     ScrollView {
@@ -671,7 +657,7 @@ struct History: View {
                                 RichAnswer(
                                     text: (s.meeting?.summary.isEmpty == false)
                                         ? (s.meeting?.summary ?? "")
-                                        : tr("点击「总结会议」生成整场会议总结。", en: "Click \"Summarize\" to generate a full meeting summary.", fr: "Clique sur « Résumer » pour générer le compte rendu complet.", es: "Haz clic en «Resumir» para generar un resumen completo de la reunión.", in: l),
+                                        : tr("点击「总结会议」生成整场会议总结。", en: "Click \"Summarize\" to generate a full meeting summary.", in: l),
                                     lang: l)
                             case .qa:
                                 ForEach(s.replies.filter { $0.isSummary != true }) {

@@ -35,8 +35,8 @@ struct CopyButton: View {
         } label: {
             Label(
                 copied
-                    ? tr("已复制", en: "Copied", fr: "Copié", es: "Copiado", in: lang)
-                    : tr("复制", en: "Copy", fr: "Copier", es: "Copiar", in: lang),
+                    ? tr("已复制", en: "Copied", in: lang)
+                    : tr("复制", en: "Copy", in: lang),
                 systemImage: copied ? "checkmark" : "doc.on.doc")
         }.buttonStyle(.plain).font(.caption)
     }
@@ -54,7 +54,7 @@ struct RichAnswer: View {
                 if let language = block.language {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(language.isEmpty ? tr("代码", en: "Code", fr: "Code", es: "Código", in: lang) : language).font(.caption.monospaced().bold()); Spacer()
+                            Text(language.isEmpty ? tr("代码", en: "Code", in: lang) : language).font(.caption.monospaced().bold()); Spacer()
                             CopyButton(text: block.text, lang: lang)
                         }
                         Divider()
@@ -112,7 +112,7 @@ struct ModelQuickMenu: View {
         let selected = s.settings.selectedRoute
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(tr("切换回答模型", en: "Switch Model", fr: "Changer de modèle", es: "Cambiar modelo", in: l))
+                Text(tr("切换回答模型", en: "Switch Model", in: l))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -187,7 +187,7 @@ struct AskBar: View {
             if s.busy {
                 HStack {
                     ProgressView().controlSize(.small); Text(s.progress).font(.caption); Spacer()
-                    Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l)) { s.cancelQuestion() }
+                    Button(tr("取消", en: "Cancel", in: l)) { s.cancelQuestion() }
                 }
             }
             HStack {
@@ -197,7 +197,7 @@ struct AskBar: View {
                     HStack(spacing: 4) {
                         Text(
                             s.settings.enabledRoutes.first { $0.id == s.settings.selectedRoute }?.model
-                                ?? tr("选择模型", en: "Model", fr: "Modèle", es: "Modelo", in: l)
+                                ?? tr("选择模型", en: "Model", in: l)
                         )
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -211,7 +211,7 @@ struct AskBar: View {
                 .frame(maxWidth: 140, alignment: .leading)
                 .disabled(s.busy || s.settings.enabledRoutes.isEmpty)
                 TextField(
-                    tr("结合会议内容提问…", en: "Ask about the meeting...", fr: "Poser une question sur la réunion…", es: "Pregunta sobre la reunión…", in: l),
+                    tr("结合会议内容提问…", en: "Ask about the meeting...", in: l),
                     text: $s.question, axis: .vertical
                 ).lineLimit(1...4).textFieldStyle(.plain)
                     .onSubmit { s.ask(.chat) }
@@ -221,7 +221,7 @@ struct AskBar: View {
                     Image(systemName: "arrow.up.circle.fill").font(.title2)
                 }.buttonStyle(.plain)
                     .keyboardShortcut(.return, modifiers: .command).disabled(s.busy || s.question.clean.isEmpty)
-                    .accessibilityLabel(tr("发送 ⌘↩", en: "Send ⌘↩", fr: "Envoyer ⌘↩", es: "Enviar ⌘↩", in: l))
+                    .accessibilityLabel(tr("发送 ⌘↩", en: "Send ⌘↩", in: l))
             }.padding(10).background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
         }
     }
@@ -241,9 +241,9 @@ struct SavedImage: View {
                         maxWidth: large ? .infinity : 210, maxHeight: large ? 700 : 125
                     ).clipShape(RoundedRectangle(cornerRadius: 7))
                 }
-                .buttonStyle(.plain).accessibilityLabel(tr("点击展开或收起已发送截图", en: "Click to expand or collapse screenshot", fr: "Cliquer pour agrandir ou réduire la capture", es: "Haz clic para ampliar o contraer la captura", in: lang))
+                .buttonStyle(.plain).accessibilityLabel(tr("点击展开或收起已发送截图", en: "Click to expand or collapse screenshot", in: lang))
             } else {
-                Text(tr("正在读取截图…", en: "Loading screenshot...", fr: "Chargement de la capture…", es: "Cargando captura…", in: lang)).font(.caption)
+                Text(tr("正在读取截图…", en: "Loading screenshot...", in: lang)).font(.caption)
             }
         }.task(id: url) { image = NSImage(contentsOf: url) }
     }

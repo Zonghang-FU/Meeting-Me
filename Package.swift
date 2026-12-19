@@ -16,7 +16,7 @@ var targets: [Target] = [
         name: "MeetingMeRAG", dependencies: [],
         swiftSettings: [.swiftLanguageMode(.v5)]),
     .executableTarget(
-        name: "MeetingMe", dependencies: appDeps,
+        name: "MeetingMe", dependencies: appDeps, resources: [.copy("Languages")],
         swiftSettings: [.swiftLanguageMode(.v5)]),
     .testTarget(name: "MeetingMeTests", dependencies: ["MeetingMe"], swiftSettings: [.swiftLanguageMode(.v5)]),
     .testTarget(name: "MeetingMeRAGTests", dependencies: ["MeetingMeRAG"], swiftSettings: [.swiftLanguageMode(.v5)]),

@@ -64,8 +64,6 @@ struct Waveform: View {
             tr(
                 "录音波形，点击或拖动定位",
                 en: "Audio waveform, click or drag to seek",
-                fr: "Forme d'onde audio, cliquer ou glisser pour avancer",
-                es: "Forma de onda del audio, haz clic o arrastra para buscar",
                 in: lang)
         )
         .task(id: meeting.id) {
@@ -132,8 +130,6 @@ struct AudioScrubBar: View {
             tr(
                 "音频播放进度条",
                 en: "Audio playback progress bar",
-                fr: "Barre de progression audio",
-                es: "Barra de progreso de audio",
                 in: lang)
         )
     }

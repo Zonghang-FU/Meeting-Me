@@ -95,7 +95,7 @@ enum Store {
         guard folder.deletingLastPathComponent().path == meetingsDirectory.standardizedFileURL.path,
             try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
             try load(Meeting.self, folder.appendingPathComponent("meeting.json")).id == meeting.id
-        else { throw Failure(tr("会议目录与记录不匹配，已取消删除。", en: "Meeting folder does not match record; deletion cancelled.", fr: "Le dossier ne correspond pas à la réunion ; suppression annulée.", es: "La carpeta no coincide con el registro; eliminación cancelada.")) }
+        else { throw Failure(tr("会议目录与记录不匹配，已取消删除。", en: "Meeting folder does not match record; deletion cancelled.")) }
         if trashFiles {
             try manager.trashItem(at: folder, resultingItemURL: nil)
         } else {
@@ -130,7 +130,7 @@ enum Store {
             value = try NSAttributedString(url: url, options: [:], documentAttributes: nil).string
         default: value = try String(contentsOf: url, encoding: .utf8)
         }
-        guard !value.clean.isEmpty else { throw Failure(tr("未读到文字，请检查文档是否为扫描件。", en: "No readable text found. Check if the document is a scan.", fr: "Aucun texte lisible trouvé. Vérifie si le document est scanné.", es: "No se encontró texto legible. Comprueba si el documento está escaneado.")) }
+        guard !value.clean.isEmpty else { throw Failure(tr("未读到文字，请检查文档是否为扫描件。", en: "No readable text found. Check if the document is a scan.")) }
         return Attachment(name: url.lastPathComponent, text: value)
     }
 }
@@ -248,16 +248,12 @@ enum Vault {
             alert.messageText = tr(
                 "读取已保存的 API 密钥",
                 en: "Read Saved API Keys",
-                fr: "Lecture des clés API enregistrées",
-                es: "Leer claves API guardadas",
                 in: l)
             alert.informativeText = tr(
                 "检测到应用已更新。为继承此前保存的 API 密钥与服务配置，接下来系统将请求一次钥匙串访问授权，建议点击「始终允许」，之后本版本不会再次询问。",
                 en: "Meeting Me has been updated. To inherit your previously saved API keys and service configurations, macOS will ask for Keychain access once. Choose \"Always Allow\" so you won't be asked again for this version.",
-                fr: "Meeting Me a été mis à jour. Pour conserver vos clés API et configurations enregistrées, macOS va demander l'accès au Trousseau une fois. Choisissez « Toujours autoriser » pour ne plus être sollicité sur cette version.",
-                es: "Meeting Me se ha actualizado. Para heredar tus claves API y configuraciones guardadas, macOS solicitará acceso al Llavero una vez. Elige «Permitir siempre» para no volver a preguntar en esta versión.",
                 in: l)
-            alert.addButton(withTitle: tr("继续", en: "Continue", fr: "Continuer", es: "Continuar", in: l))
+            alert.addButton(withTitle: tr("继续", en: "Continue", in: l))
             alert.window.sharingType = .none
             alert.window.isExcludedFromWindowsMenu = true
             alert.window.collectionBehavior = [.transient, .ignoresCycle]
@@ -310,9 +306,7 @@ enum Vault {
         guard ensureLoaded() else {
             throw Failure(tr(
                 "未获得钥匙串读取授权，无法更新密钥，请允许访问钥匙串后重试。",
-                en: "Keychain access was not granted. Allow access to update your saved keys.",
-                fr: "Accès au Trousseau refusé. Autorise l'accès pour mettre à jour tes clés.",
-                es: "No se concedió acceso al Llavero. Permite el acceso para actualizar tus claves."))
+                en: "Keychain access was not granted. Allow access to update your saved keys."))
         }
         var next = lock.withLock { cache }
         let cleaned = value.clean
@@ -328,7 +322,7 @@ enum Vault {
             status = writeRawVault(try JSONEncoder().encode(next))
         }
         guard status == errSecSuccess else {
-            throw Failure(tr("钥匙串写入失败（\(status)）", en: "Keychain write failed (\(status))", fr: "Échec d'écriture dans le Trousseau (\(status))", es: "Error al escribir en el Llavero (\(status))"))
+            throw Failure(tr("钥匙串写入失败（\(status)）", en: "Keychain write failed (\(status))"))
         }
         lock.withLock {
             cache = next
@@ -340,7 +334,7 @@ enum Vault {
     static func require(_ key: String) throws -> String {
         let value = read(key)
         let display = L10n.secretDisplayName(key, in: L10n.current)
-        guard !value.isEmpty else { throw Failure(tr("请先配置 \(display) 密钥", en: "Please configure the \(display) key first", fr: "Configure d'abord la clé \(display)", es: "Configura primero la clave de \(display)")) }
+        guard !value.isEmpty else { throw Failure(tr("请先配置 \(display) 密钥", en: "Please configure the \(display) key first")) }
         return value
     }
 }

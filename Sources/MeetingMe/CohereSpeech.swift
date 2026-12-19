@@ -131,21 +131,20 @@ struct CohereControls: View {
             Spacer()
             if download.running.contains(engine) {
                 ProgressView().controlSize(.small)
-                Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: lang)) { download.cancel(engine) }
+                Button(tr("取消", en: "Cancel", in: lang)) { download.cancel(engine) }
             } else if download.warming == engine {
                 ProgressView().controlSize(.small)
-                Text(tr("正在预热", en: "Warming up", fr: "Préchauffage", es: "Preparando", in: lang))
+                Text(tr("正在预热", en: "Warming up", in: lang))
             } else if download.prepared == engine {
-                Label(tr("已就绪", en: "Ready", fr: "Prêt", es: "Listo", in: lang), systemImage: "checkmark.circle.fill")
+                Label(tr("已就绪", en: "Ready", in: lang), systemImage: "checkmark.circle.fill")
             } else if ready {
-                Label(tr("已下载", en: "Installed", fr: "Installé", es: "Instalado", in: lang), systemImage: "checkmark.circle")
+                Label(tr("已下载", en: "Installed", in: lang), systemImage: "checkmark.circle")
             } else {
-                Button(tr("下载模型", en: "Download model", fr: "Télécharger", es: "Descargar", in: lang)) { download.start(engine) }
+                Button(tr("下载模型", en: "Download model", in: lang)) { download.start(engine) }
             }
         }
         if let message = download.status[engine] { Text(message).font(.caption) }
-        Text(tr("支持自动识别 · 首次加载需要编译模型", en: "Auto-detection supported · Core ML compiles on first use",
-                fr: "Détection automatique · Compilation au premier lancement", es: "Detección automática · Compilación en el primer uso", in: lang)
+        Text(tr("支持自动识别 · 首次加载需要编译模型", en: "Auto-detection supported · Core ML compiles on first use", in: lang)
             + "\nEN · ZH · FR · ES · DE · IT · PT · NL · PL · EL · AR · JA · VI · KO")
             .font(.caption).foregroundStyle(.secondary)
     }
@@ -195,7 +194,7 @@ enum CohereSpeech {
         let automatic = language == "auto"
         let code = language.baseLanguage.lowercased()
         if !automatic && !["en","fr","de","es","it","pt","nl","pl","el","ar","ja","zh","vi","ko"].contains(code) {
-            throw Failure("Cohere · \(language) · " + tr("语言不支持", en: "Unsupported language", fr: "Langue non prise en charge", es: "Idioma no compatible"))
+            throw Failure("Cohere · \(language) · " + tr("语言不支持", en: "Unsupported language"))
         }
         if let model = engine.localModel, model.isCohere {
             let worker = MLXSpeech.worker(model)
@@ -210,7 +209,7 @@ enum CohereSpeech {
         }
         #if canImport(FluidAudio)
         guard try CohereFiles.manifest(engine).installed(at: CohereFiles.folder(engine)) else {
-            throw Failure(engine.rawValue + " · " + tr("请先在转录设置中下载模型", en: "Download in Speech settings first", fr: "Téléchargez le modèle dans Dictée", es: "Descarga el modelo en Voz"))
+            throw Failure(engine.rawValue + " · " + tr("请先在转录设置中下载模型", en: "Download in Speech settings first"))
         }
         let models = try await Cache.load(engine)
         try Task.checkCancellation()

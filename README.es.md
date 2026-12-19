@@ -4,6 +4,8 @@
 
 # Meeting Me
 
+**Glose** · El proyecto hermano de Meeting Me para iOS · [App Store](https://apps.apple.com/app/id6845801950) · [GitHub](https://github.com/Zonghang-FU/Glose)
+
 **Traducción bilingüe local ultrarrápida y copiloto IA nativo para Mac — 100 % Swift, cero suscripciones.** ✨
 
 Traducción local casi humana · Transcripción GPU en vivo · Micro-RAG local · Preguntas con búsqueda web · Alternativa gratis a Cluely 🚀
@@ -17,7 +19,11 @@ Traducción local casi humana · Transcripción GPU en vivo · Micro-RAG local �
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [✨ Funciones](#recorrido-completo-de-funciones) · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía completa](GUIDE.es.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · Español · [日本語](README.ja.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+
+[✨ Funciones](#recorrido-completo-de-funciones) · [🚀 Inicio rápido](#inicio-rápido) · [📖 Guía completa](GUIDE.es.md)
+
+**3.1 · Interfaz en 11 idiomas** — Elige un idioma en **Ajustes → General** o usa el de macOS. Si no está disponible, se usará el inglés. Puedes configurar por separado los idiomas de transcripción, traducción y respuesta de la IA. [Paquetes de idiomas](docs/Localization.md).
 
 > **Novedad de la versión 3.0 · Traducción en directo con Apple Intelligence**
 >
@@ -29,7 +35,7 @@ Traducción local casi humana · Transcripción GPU en vivo · Micro-RAG local �
 
 Sigue una reunión de dos horas en otro idioma con subtítulos fluidos, retrocede si te pierdes una frase y pulsa un atajo cuando te toque hablar: Meeting Me entiende toda la conversación, consulta bajo demanda tu **base de conocimiento Micro-RAG local (documentos + reuniones pasadas)** y redacta una respuesta natural lista para decir en voz alta 💬 Al colgar, el audio por pistas, la transcripción horodatada y el resumen se quedan en tu Mac.
 
-**¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **`Hy-MT3 1.8B` local (GPU Metal, sin Ollama)**, **Ollama** o **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada. Incluye interfaz nativa en **español, inglés, francés y chino simplificado** (si tu idioma de macOS no está entre los cuatro, usa **inglés** automáticamente), con un idioma de respuesta IA (`{targetlanguage}`) independiente.
+**¡Todo puede funcionar 100 % sin conexión y gratis!** Combina **Apple Speech** o **MLX en GPU**, **`Hy-MT3 1.8B` local (GPU Metal, sin Ollama)**, **Ollama** o **Traducción sin conexión de Apple**, **RAG local GGUF (`Qwen3-Embedding-0.6B`) / Ollama** y **Ollama LLM**: cero facturas de API, cero cuotas mensuales y cero bots en la llamada.
 
 ---
 
@@ -57,7 +63,7 @@ La traducción integrada de **Microsoft Teams**, **Google Meet** o **Zoom** suel
 
 Meeting Me incluye gratis protección al compartir pantalla, transcripción local en GPU Apple Silicon, subtítulos bilingües, base documental Micro-RAG modular, prompts editables y asistente IA con contexto completo en una app Mac nativa ligera por **$0**.
 
-| Lo que te importa | Meeting Me 3.0 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
+| Lo que te importa | Meeting Me 3.1 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ Modo oculto y protección | **¡100 % gratis e integrado!** Protección de captura (`sharingType = .none`), ocultación breve, paso de clic y retención, icono del Dock, atajos globales | Muy caro — el modo oculto (**Pro + Undetectability**) cuesta **$249.99** |
 | 📚 Base documental Micro-RAG local | **Integrado y desactivable.** Indexa carpetas completas (PDF/DOCX/MD/Código) + reuniones pasadas con GGUF local, Ollama o APIs con rerank de 3 niveles | Limitado en Starter |
@@ -167,9 +173,9 @@ Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech 
 
 ### Opción 1 · Descargar app precompilada *(sin Xcode)*
 
-1. Descarga `Meeting-Me-v3.0-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Descarga `Meeting-Me-v3.1-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Arrastra `Meeting Me.app` a `/Applications`.
-3. Abre Meeting Me desde Aplicaciones. La versión 3.0 está firmada con Developer ID y notarizada por Apple.
+3. Abre Meeting Me desde Aplicaciones. La versión 3.1 está firmada con Developer ID y notarizada por Apple.
 
 ### Opción 2 · Compilar desde el código fuente
 
@@ -192,4 +198,4 @@ Consulta [📖 GUIDE.es.md](GUIDE.es.md) para Core ML, AEC3, detalles de RAG, so
 
 Copyright © 2026 Zonghang FU
 
-Meeting Me se distribuye bajo la [Licencia Pública General de GNU, solo la versión 3](LICENSE) (`GPL-3.0-only`). Esta licencia cubre el código fuente, los scripts, la documentación y los recursos propios del proyecto. Los componentes y modelos de terceros conservan sus respectivas licencias. Las copias distribuidas anteriormente bajo la licencia MIT conservan los permisos originales.
+Meeting Me se distribuye bajo la [Licencia Pública General de GNU, solo la versión 3](LICENSE) (`GPL-3.0-only`). Esta licencia cubre el código fuente, los scripts, la documentación y los recursos propios del proyecto. Los componentes y modelos de terceros conservan sus respectivas licencias.

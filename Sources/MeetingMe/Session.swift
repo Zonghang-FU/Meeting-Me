@@ -192,8 +192,8 @@ enum Page: Hashable { case home, documents, settings, history }
         hyMTMessage = ""
         hyMTProgress = remove ? nil : 0
         hyMTStage = remove
-            ? tr("正在移到废纸篓…", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
-            : tr("正在准备下载 Hy-MT3 1.8B…", en: "Preparing Hy-MT3 1.8B download...", fr: "Préparation du téléchargement Hy-MT3 1.8B…", es: "Preparando descarga de Hy-MT3 1.8B…", in: lang)
+            ? tr("正在移到废纸篓…", en: "Moving to Trash...", in: lang)
+            : tr("正在准备下载 Hy-MT3 1.8B…", en: "Preparing Hy-MT3 1.8B download...", in: lang)
         let currentLang = lang
         hyMTDownloadTask = Task { [weak self] in
             guard let self else { return }
@@ -208,7 +208,7 @@ enum Page: Hashable { case home, documents, settings, history }
                 if remove {
                     try await LocalServerHost.shared.removeTranslationModel(HyMTLocal.spec)
                     self.hyMTStatus = ""
-                    self.hyMTMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: currentLang)
+                    self.hyMTMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", in: currentLang)
                 } else {
                     try await LocalServerHost.shared.downloadTranslationModel(HyMTLocal.spec) { [weak self] frac, msg in
                         Task { @MainActor in
@@ -217,11 +217,11 @@ enum Page: Hashable { case home, documents, settings, history }
                         }
                     }
                     self.refreshHyMTState()
-                    self.hyMTMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: currentLang)
+                    self.hyMTMessage = tr("模型已校验并安装", en: "Model verified and installed", in: currentLang)
                     if self.usesHyMTTranslator { self.prepareHyMT() }
                 }
             } catch is CancellationError {
-                self.hyMTMessage = tr("已取消下载", en: "Download cancelled", fr: "Téléchargement annulé", es: "Descarga cancelada", in: currentLang)
+                self.hyMTMessage = tr("已取消下载", en: "Download cancelled", in: currentLang)
             } catch {
                 self.hyMTMessage = error.localizedDescription
             }
@@ -238,7 +238,7 @@ enum Page: Hashable { case home, documents, settings, history }
             }
             return
         }
-        hyMTStatus = tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + Translator.hyMT.title(in: lang)
+        hyMTStatus = tr("正在加载 ", en: "Loading ", in: lang) + Translator.hyMT.title(in: lang)
         Task { [weak self] in
             guard let self, self.hyMTPrepareID == token else { return }
             defer { if self.hyMTPrepareID == token { self.hyMTStatus = "" } }
@@ -246,7 +246,7 @@ enum Page: Hashable { case home, documents, settings, history }
                 try await HyMTLocal.warm()
             } catch {
                 if self.hyMTPrepareID == token {
-                    self.warn(tr("Hy-MT3 1.8B 加载失败 · ", en: "Hy-MT3 1.8B load failed · ", fr: "Échec du chargement Hy-MT3 1.8B · ", es: "Error al cargar Hy-MT3 1.8B · ", in: self.lang) + error.localizedDescription)
+                    self.warn(tr("Hy-MT3 1.8B 加载失败 · ", en: "Hy-MT3 1.8B load failed · ", in: self.lang) + error.localizedDescription)
                 }
             }
         }
@@ -256,13 +256,11 @@ enum Page: Hashable { case home, documents, settings, history }
         showMLXUpgrade = false
         upgradingMLX = true
         modelMessage = ""
-        mlxStatus = tr("正在升级 MLX 转录环境…", en: "Updating MLX speech runtime…",
-                       fr: "Mise à jour du moteur MLX…", es: "Actualizando MLX…", in: lang)
+        mlxStatus = tr("正在升级 MLX 转录环境…", en: "Updating MLX speech runtime…", in: lang)
         Task {
             do {
                 try await MLXSpeech.upgradeRuntime()
-                flash(tr("MLX 转录环境已升级", en: "MLX speech runtime updated",
-                         fr: "Moteur MLX mis à jour", es: "MLX actualizado", in: lang))
+                flash(tr("MLX 转录环境已升级", en: "MLX speech runtime updated", in: lang))
             } catch {
                 modelMessage = error.localizedDescription
                 warn(modelMessage)
@@ -277,8 +275,8 @@ enum Page: Hashable { case home, documents, settings, history }
         managingModel = model
         modelMessage = ""
         modelStage = remove
-            ? tr("正在移到废纸篓…", en: "Moving to Trash...", fr: "Déplacement vers la Corbeille…", es: "Moviendo a la Papelera…", in: lang)
-            : tr("正在检查本机运行环境…", en: "Checking local runtime environment...", fr: "Vérification de l'environnement local…", es: "Comprobando entorno local…", in: lang)
+            ? tr("正在移到废纸篓…", en: "Moving to Trash...", in: lang)
+            : tr("正在检查本机运行环境…", en: "Checking local runtime environment...", in: lang)
         let currentLang = lang
         Task { [weak self] in
             guard let self else { return }
@@ -290,13 +288,13 @@ enum Page: Hashable { case home, documents, settings, history }
                 if remove {
                     await MLXSpeech.worker(model).unload()
                     try FileManager.default.trashItem(at: model.folder, resultingItemURL: nil)
-                    self.modelMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", fr: "Modèle déplacé dans la Corbeille", es: "Modelo movido a la Papelera", in: currentLang)
+                    self.modelMessage = tr("模型已移到废纸篓", en: "Model moved to Trash", in: currentLang)
                 } else {
                     try await MLXSpeech.install(model) { [weak self] token in
                         let text = MLXSpeech.localizedStage(token, in: currentLang)
                         Task { @MainActor in self?.modelStage = text }
                     }
-                    self.modelMessage = tr("模型已校验并安装", en: "Model verified and installed", fr: "Modèle vérifié et installé", es: "Modelo verificado e instalado", in: currentLang)
+                    self.modelMessage = tr("模型已校验并安装", en: "Model verified and installed", in: currentLang)
                     if self.settings.asr.localModel == model { self.prepareMLX() }
                 }
             } catch { self.modelMessage = error.localizedDescription }
@@ -309,7 +307,7 @@ enum Page: Hashable { case home, documents, settings, history }
         preparationID = token
         let model = settings.asr.localModel.flatMap { $0.installed ? $0 : nil }
         mlxStatus = model == nil ? "" :
-            tr("正在加载 ", en: "Loading ", fr: "Chargement de ", es: "Cargando ", in: lang) + settings.asr.title(in: lang)
+            tr("正在加载 ", en: "Loading ", in: lang) + settings.asr.title(in: lang)
         Task {
             defer { if preparationID == token { mlxStatus = "" } }
             for item in LocalModel.allCases where item != model {
@@ -322,7 +320,7 @@ enum Page: Hashable { case home, documents, settings, history }
                 try await MLXSpeech.worker(model).warm(model)
             } catch {
                 if preparationID == token {
-                    warn(tr("MLX 加载失败 · ", en: "MLX load failed · ", fr: "Échec du chargement MLX · ", es: "Error al cargar MLX · ", in: lang) + error.localizedDescription)
+                    warn(tr("MLX 加载失败 · ", en: "MLX load failed · ", in: lang) + error.localizedDescription)
                 }
             }
         }
@@ -365,14 +363,12 @@ enum Page: Hashable { case home, documents, settings, history }
             let l = lang
             replies.append(
                 Reply(
-                    question: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l),
+                    question: tr("联网搜索", en: "Web Search", in: l),
                     answer: tr(
                         "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。",
                         en: "No web-search model is configured. Please enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.",
-                        fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.",
-                        es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.",
                         in: l),
-                    model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                    model: tr("联网搜索", en: "Web Search", in: l)
                 )
             )
             return
@@ -380,7 +376,7 @@ enum Page: Hashable { case home, documents, settings, history }
         if settings.selectedRoute != target.id {
             settings.preferredRoute = target.id
             flash(
-                tr("联网搜索已切换至 ", en: "Web search switched to ", fr: "Recherche web basculée sur ", es: "Búsqueda web cambiada a ", in: lang)
+                tr("联网搜索已切换至 ", en: "Web search switched to ", in: lang)
                     + target.provider.title(in: lang) + " · " + target.model)
         }
         webSearch = true
@@ -397,12 +393,10 @@ enum Page: Hashable { case home, documents, settings, history }
             let l = lang
             replies.append(
                 Reply(
-                    question: tr("知识库 RAG", en: "Knowledge Base RAG", fr: "Base de connaissances RAG", es: "Base de conocimiento RAG", in: l),
+                    question: tr("知识库 RAG", en: "Knowledge Base RAG", in: l),
                     answer: tr(
                         "当前向量模型下还没有可用的项目或历史会议索引。请先在主窗口左侧「文档」页选择项目并建立索引，或点击 RAG 旁的小箭头切换已建库的项目。",
                         en: "No indexed project or past meetings database is ready for the active embedding model. Open the Documents tab to index a project, or use the arrow next to RAG to pick an indexed target.",
-                        fr: "Aucun index de projet ou de réunions passées n'est prêt pour le modèle actif. Ouvre l'onglet Documents pour indexer un projet.",
-                        es: "No hay ningún índice listo para el modelo actual. Abre la pestaña Documentos para indexar un proyecto o cambia de destino.",
                         in: l),
                     model: "RAG"
                 )
@@ -518,8 +512,7 @@ enum Page: Hashable { case home, documents, settings, history }
         settings = startup.settings
         L10n.current = settings.resolvedLanguage
         if let error = startup.error {
-            warn(tr("无法读取设置，已开启隐身模式 · ", en: "Settings unavailable. Stealth mode enabled · ",
-                    fr: "Réglages indisponibles. Mode discret activé · ", es: "Ajustes no disponibles. Modo oculto activado · ") + error.localizedDescription)
+            warn(tr("无法读取设置，已开启隐身模式 · ", en: "Settings unavailable. Stealth mode enabled · ") + error.localizedDescription)
         }
         changeObserver = NotificationCenter.default.addObserver(forName: .routeChanged, object: nil, queue: .main) {
             [weak self] note in
@@ -547,8 +540,6 @@ enum Page: Hashable { case home, documents, settings, history }
                     flash(tr(
                         "请先在「设置 → 翻译」中选择翻译方式（Hy-MT3 1.8B / Google / DeepL / Ollama）。",
                         en: "Choose a translation engine (Hy-MT3 1.8B, Google, DeepL, or Ollama) in Settings → Translate first.",
-                        fr: "Choisis d'abord un moteur de traduction (Hy-MT3 1.8B, Google, DeepL ou Ollama) dans Réglages → Traduire.",
-                        es: "Elige primero un motor de traducción (Hy-MT3 1.8B, Google, DeepL u Ollama) en Ajustes → Traducir.",
                         in: lang))
                     return
                 }
@@ -564,7 +555,7 @@ enum Page: Hashable { case home, documents, settings, history }
     }
     func persist(_ work: () throws -> Void) {
         do { try work() } catch {
-            warn(tr("保存失败 · ", en: "Save failed · ", fr: "Échec de l'enregistrement · ", es: "Error al guardar · ", in: lang) + error.localizedDescription)
+            warn(tr("保存失败 · ", en: "Save failed · ", in: lang) + error.localizedDescription)
         }
     }
     func flash(_ text: String) {
@@ -580,7 +571,7 @@ enum Page: Hashable { case home, documents, settings, history }
     func removeMeetings(_ items: [Meeting], trashFiles: Bool) {
         guard !items.isEmpty else { return }
         guard !active, !changing, !importing, !busy else {
-            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", fr: "Attends la fin de la tâche en cours avant de supprimer.", es: "Espera a que termine la tarea actual antes de eliminar.", in: lang))
+            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", in: lang))
             return
         }
         var removedCount = 0
@@ -603,16 +594,16 @@ enum Page: Hashable { case home, documents, settings, history }
         if removedCount > 0 {
             flash(
                 trashFiles
-                    ? tr("已将 \(removedCount) 个会议文件夹移到废纸篓", en: "Moved \(removedCount) meeting folders to Trash", fr: "\(removedCount) dossier(s) déplacé(s) dans la Corbeille", es: "Se movieron \(removedCount) carpetas a la Papelera", in: lang)
-                    : tr("已从历史移除 \(removedCount) 条记录，文件保存在原目录", en: "Removed \(removedCount) records from history; files kept on disk", fr: "\(removedCount) réunion(s) retirée(s) de l'historique ; fichiers conservés", es: "Se quitaron \(removedCount) registros del historial; archivos conservados", in: lang))
+                    ? tr("已将 \(removedCount) 个会议文件夹移到废纸篓", en: "Moved \(removedCount) meeting folders to Trash", in: lang)
+                    : tr("已从历史移除 \(removedCount) 条记录，文件保存在原目录", en: "Removed \(removedCount) records from history; files kept on disk", in: lang))
         }
         if !failures.isEmpty {
-            warn(tr("部分删除失败 · ", en: "Some deletions failed · ", fr: "Certaines suppressions ont échoué · ", es: "Algunas eliminaciones fallaron · ", in: lang) + failures.prefix(2).joined(separator: " / "))
+            warn(tr("部分删除失败 · ", en: "Some deletions failed · ", in: lang) + failures.prefix(2).joined(separator: " / "))
         }
     }
     func removeMeeting(_ item: Meeting, trashFiles: Bool) {
         guard !active, !changing, !importing, !busy else {
-            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", fr: "Attends la fin de la tâche en cours avant de supprimer.", es: "Espera a que termine la tarea actual antes de eliminar.", in: lang))
+            warn(tr("请等待当前任务结束后删除。", en: "Wait for the current task to finish before deleting.", in: lang))
             return
         }
         do {
@@ -624,10 +615,10 @@ enum Page: Hashable { case home, documents, settings, history }
             refresh()
             flash(
                 trashFiles
-                    ? tr("会议文件夹已移到废纸篓", en: "Meeting folder moved to Trash", fr: "Dossier de réunion déplacé dans la Corbeille", es: "Carpeta de reunión movida a la Papelera", in: lang)
-                    : tr("已从历史移除，文件保存在原目录", en: "Removed from history; files kept on disk", fr: "Retiré de l'historique ; fichiers conservés sur le disque", es: "Eliminado del historial; archivos conservados en disco", in: lang))
+                    ? tr("会议文件夹已移到废纸篓", en: "Meeting folder moved to Trash", in: lang)
+                    : tr("已从历史移除，文件保存在原目录", en: "Removed from history; files kept on disk", in: lang))
         } catch {
-            warn(tr("删除失败 · ", en: "Delete failed · ", fr: "Échec de la suppression · ", es: "Error al eliminar · ", in: lang) + error.localizedDescription)
+            warn(tr("删除失败 · ", en: "Delete failed · ", in: lang) + error.localizedDescription)
         }
     }
     func open(_ m: Meeting) {
@@ -645,8 +636,6 @@ enum Page: Hashable { case home, documents, settings, history }
         panel.message = tr(
             "添加可提取文字的 PDF、Word、RTF、Markdown、代码或纯文本。提取的文字会随提问发送。",
             en: "Add text-extractable PDF, Word, RTF, Markdown, code, or plain text files. Extracted text is sent with your questions.",
-            fr: "Ajoute des fichiers PDF, Word, RTF, Markdown, code ou texte brut. Le texte extrait est envoyé avec tes questions.",
-            es: "Añade archivos PDF, Word, RTF, Markdown, código o texto plano. El texto extraído se enviará con tus preguntas.",
             in: lang)
         guard panel.runModal() == .OK else { return }
         for url in panel.urls {
@@ -663,7 +652,7 @@ enum Page: Hashable { case home, documents, settings, history }
     }
     func start(test: Bool) async {
         guard !managingAnyModel else {
-            warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", fr: "Attends la fin de l'opération sur le modèle", es: "Espera a que termine la operación del modelo", in: lang))
+            warn(tr("请等待模型操作完成", en: "Please wait for the model operation to finish", in: lang))
             return
         }
         guard !active, !changing, !importing else { return }
@@ -675,8 +664,6 @@ enum Page: Hashable { case home, documents, settings, history }
             warn(tr(
                 "未获麦克风权限，请在系统设置的「隐私与安全性」中允许 Meeting Me。",
                 en: "Microphone permission denied. Allow Meeting Me in System Settings → Privacy & Security.",
-                fr: "Accès au micro refusé. Autorise Meeting Me dans Réglages Système → Confidentialité et sécurité.",
-                es: "Permiso de micrófono denegado. Permite a Meeting Me en Ajustes del Sistema → Privacidad y seguridad.",
                 in: lang))
             return
         }
@@ -763,7 +750,7 @@ enum Page: Hashable { case home, documents, settings, history }
                         try await connect(src, capture, pipe)
                     } catch {
                         capture.stop()
-                        warn(src.label(in: lang) + tr("连接失败，将自动重试 · ", en: " connection failed, retrying · ", fr: " : échec de connexion, nouvelle tentative · ", es: " falló al conectar, reintentando · ", in: lang) + error.localizedDescription)
+                        warn(src.label(in: lang) + tr("连接失败，将自动重试 · ", en: " connection failed, retrying · ", in: lang) + error.localizedDescription)
                         if src == .mic && !dismissedSilence { offerMicSwitch = true }
                     }
                 }
@@ -837,19 +824,19 @@ enum Page: Hashable { case home, documents, settings, history }
                 guard generation == token, !changing, active else { capture.stop(); return }
                 flash(
                     src.label(in: lang)
-                        + tr("已重新连接", en: " reconnected", fr: " reconnecté", es: " reconectado", in: lang)
+                        + tr("已重新连接", en: " reconnected", in: lang)
                         + (src == .system
                             ? (useAlternate ? " · ScreenCaptureKit" : " · Core Audio")
                             : (directMic
-                                ? tr(" · 直接输入", en: " · Direct Input", fr: " · Entrée directe", es: " · Entrada directa", in: lang)
-                                : tr(" · 共享输入", en: " · Shared Input", fr: " · Entrée partagée", es: " · Entrada compartida", in: lang))))
+                                ? tr(" · 直接输入", en: " · Direct Input", in: lang)
+                                : tr(" · 共享输入", en: " · Shared Input", in: lang))))
             } catch {
                 capture.stop()
                 guard generation == token, !changing else { return }
                 if src == .system && useAlternate { useAlternate = false }
                 if src == .mic && !dismissedSilence { offerMicSwitch = true }
                 signatures[src] = nil
-                warn(src.label(in: lang) + tr("重连失败，将重试 · ", en: " reconnect failed, retrying · ", fr: " : échec de reconnexion, nouvelle tentative · ", es: " falló al reconectar, reintentando · ", in: lang) + error.localizedDescription)
+                warn(src.label(in: lang) + tr("重连失败，将重试 · ", en: " reconnect failed, retrying · ", in: lang) + error.localizedDescription)
             }
         }
     }
@@ -879,7 +866,7 @@ enum Page: Hashable { case home, documents, settings, history }
                 } catch {
                     if self?.generation == token {
                         self?.currentASR[src] = nil
-                        self?.warn(src.label(in: self?.lang ?? L10n.current) + tr("转录中断，录音继续 · ", en: " transcription stopped; recording continues · ", fr: " : transcription interrompue, l'enregistrement continue · ", es: ": transcripción detenida, la grabación continúa · ", in: self?.lang ?? L10n.current) + error.localizedDescription)
+                        self?.warn(src.label(in: self?.lang ?? L10n.current) + tr("转录中断，录音继续 · ", en: " transcription stopped; recording continues · ", in: self?.lang ?? L10n.current) + error.localizedDescription)
                     }
                 }
             })
@@ -891,7 +878,7 @@ enum Page: Hashable { case home, documents, settings, history }
         if rms > 0.002 { heard[src] = frame.end }
         if src == .mic { observeMicrophone(rms, start: frame.start, end: frame.end) }
         if let feed = feeds[src], case .dropped = feed.yield(frame) {
-            warn(src.label(in: lang) + tr("转录处理跟不上，部分片段仅保留录音。", en: " transcription fell behind; some segments were kept only in the recording.", fr: " : la transcription prend du retard ; certains passages ne sont gardés qu'en audio.", es: ": la transcripción se retrasó; algunos fragmentos solo quedaron grabados.", in: lang))
+            warn(src.label(in: lang) + tr("转录处理跟不上，部分片段仅保留录音。", en: " transcription fell behind; some segments were kept only in the recording.", in: lang))
         }
         if src == .system && frame.start >= translationStart { captions[src]?.audio(frame) }
     }
@@ -1057,7 +1044,7 @@ enum Page: Hashable { case home, documents, settings, history }
             for c in translators.values { await c.finish() }
         }
         if !(await waitForDrain(drain, seconds: 18)) {
-            warn(tr("收尾超时，保留已收到的字幕和录音。", en: "Finalizing timed out; received captions and audio were saved.", fr: "Délai de finalisation dépassé ; les sous-titres reçus et l'audio sont conservés.", es: "Tiempo de cierre agotado; se conservaron los subtítulos y el audio.", in: lang))
+            warn(tr("收尾超时，保留已收到的字幕和录音。", en: "Finalizing timed out; received captions and audio were saved.", in: lang))
             tasks.forEach { $0.cancel() }; translators.values.forEach { $0.cancel() }; drain.cancel()
         }
         for (src, line) in pending { transcript(src, line.text, line.time, true) }
@@ -1117,10 +1104,8 @@ enum Page: Hashable { case home, documents, settings, history }
                         answer: tr(
                             "没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。",
                             en: "No web-search model is configured. Please enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.",
-                            fr: "Aucun modèle compatible recherche web n'est configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.",
-                            es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.",
                             in: l),
-                        model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                        model: tr("联网搜索", en: "Web Search", in: l)
                     )
                 )
                 return
@@ -1133,13 +1118,13 @@ enum Page: Hashable { case home, documents, settings, history }
         guard (action == .region) == (selection != nil) else { return }
         let display = windows?.panelDisplay ?? CGMainDisplayID()
         requestID = token
-        progress = tr("准备完整会议上下文", en: "Preparing full meeting context...", fr: "Préparation du contexte de la réunion…", es: "Preparando contexto de la reunión…", in: lang)
+        progress = tr("准备完整会议上下文", en: "Preparing full meeting context...", in: lang)
         questionTask = Task {
             defer { if requestID == token { progress = ""; questionTask = nil; runPendingSummary() } }
             do {
                 var ragSnippets = [RAGSnippet]()
                 if useRAG {
-                    progress = tr("正在检索本地知识库…", en: "Searching knowledge base...", fr: "Recherche dans les documents…", es: "Buscando en documentos…", in: lang)
+                    progress = tr("正在检索本地知识库…", en: "Searching knowledge base...", in: lang)
                     do {
                         let retrieved = try await rag.retrieveForMeeting(
                             question: text,
@@ -1151,7 +1136,7 @@ enum Page: Hashable { case home, documents, settings, history }
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
-                        flash(tr("知识库检索跳过 · ", en: "RAG skipped · ", fr: "RAG ignoré · ", es: "RAG omitido · ", in: lang) + error.localizedDescription)
+                        flash(tr("知识库检索跳过 · ", en: "RAG skipped · ", in: lang) + error.localizedDescription)
                     }
                     try Task.checkCancellation()
                     guard requestID == token, meeting?.id == m.id else { return }
@@ -1165,11 +1150,11 @@ enum Page: Hashable { case home, documents, settings, history }
                 }.value
                 var jpeg: Data?
                 if let selection {
-                    progress = tr("正在发送框选截图", en: "Capturing selected region...", fr: "Capture de la zone sélectionnée…", es: "Capturando área seleccionada…", in: lang)
+                    progress = tr("正在发送框选截图", en: "Capturing selected region...", in: lang)
                     jpeg = try await ScreenShot.capture(
                         s, overlay: selection.display, region: selection.rect, screen: selection.size)
                 } else if Action.pictures.contains(action) {
-                    progress = tr("正在截取所选显示器", en: "Capturing selected display...", fr: "Capture de l'écran sélectionné…", es: "Capturando pantalla seleccionada…", in: lang)
+                    progress = tr("正在截取所选显示器", en: "Capturing selected display...", in: lang)
                     jpeg = try await ScreenShot.capture(s, overlay: display)
                 }
                 try Task.checkCancellation()
@@ -1188,7 +1173,7 @@ enum Page: Hashable { case home, documents, settings, history }
                 }
                 guard requestID == token, meeting?.id == m.id else { return }
                 var tags = [model]
-                if useWebSearch { tags.append(tr("联网", en: "Web", fr: "Web", es: "Web", in: lang)) }
+                if useWebSearch { tags.append(tr("联网", en: "Web", in: lang)) }
                 if !ragSnippets.isEmpty { tags.append("RAG") }
                 let modelLabel = tags.joined(separator: " · ")
                 var reply = Reply(
@@ -1223,10 +1208,8 @@ enum Page: Hashable { case home, documents, settings, history }
                                 answer: tr(
                                     "联网搜索失败：\n",
                                     en: "Web search failed:\n",
-                                    fr: "Échec de la recherche web :\n",
-                                    es: "Error en la búsqueda web:\n",
                                     in: l) + error.localizedDescription,
-                                model: tr("联网搜索", en: "Web Search", fr: "Recherche web", es: "Búsqueda web", in: l)
+                                model: tr("联网搜索", en: "Web Search", in: l)
                             )
                         )
                     }
@@ -1275,7 +1258,7 @@ func connectWithDeadline(seconds: Double = 7, _ work: @escaping () async throws 
     }
     let timeout = Task {
         try? await Task.sleep(for: .seconds(seconds))
-        if !Task.isCancelled { await gate.resolve(.failure(Failure(tr("音频设备响应超时", en: "Audio device timed out", fr: "Délai dépassé pour le périphérique audio", es: "Tiempo de espera agotado para el dispositivo de audio")))) }
+        if !Task.isCancelled { await gate.resolve(.failure(Failure(tr("音频设备响应超时", en: "Audio device timed out")))) }
     }
     defer { operation.cancel(); timeout.cancel() }
     try await gate.wait()

@@ -1104,10 +1104,10 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["en-GB"]), .en)
         XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["fr-FR", "en-US"]), .fr)
         XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["es-ES", "en-US"]), .es)
-        // Unsupported primary languages must default to English, even if a secondary supported language exists.
-        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ja-JP", "zh-Hans-JP"]), .en)
-        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["de-DE", "fr-FR"]), .en)
-        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ko-KR"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["fi-FI", "zh-Hans"]), .en)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ja-JP", "zh-Hans-JP"]), .ja)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["de-DE", "fr-FR"]), .de)
+        XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: ["ko-KR"]), .ko)
         XCTAssertEqual(AppLanguage.resolveSystem(preferredLanguages: []), .en)
     }
     func testAppUpdaterRejectsNonHTTPSURLs() {

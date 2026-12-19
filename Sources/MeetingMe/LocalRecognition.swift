@@ -71,12 +71,10 @@ extension Recognition {
         let name = language.lowercased()
         let available = installed.filter { qwenLanguage($0).lowercased() == name }.sorted()
         if let match = ((preferred[name] ?? []) + available).first(where: installed.contains) { return match }
-        let detectedName = language.isEmpty ? tr("未知语言", en: "unknown language", fr: "langue inconnue", es: "idioma desconocido") : language
+        let detectedName = language.isEmpty ? tr("未知语言", en: "unknown language") : language
         throw Failure(tr(
             "自动检测为 \(detectedName)，请安装对应的 Apple Speech 语言包或手动指定语言。",
-            en: "Detected \(detectedName). Install the matching Apple Speech language pack or pick a language manually.",
-            fr: "Langue détectée : \(detectedName). Installe le pack Apple Speech correspondant ou choisis la langue manuellement.",
-            es: "Se detectó \(detectedName). Instala el paquete de Apple Speech correspondiente o elige el idioma manualmente."))
+            en: "Detected \(detectedName). Install the matching Apple Speech language pack or pick a language manually."))
     }
 
     /// SpeechTranscriber needs a concrete locale before it can start. Detect
@@ -86,9 +84,7 @@ extension Recognition {
         guard LocalModel.small.installed else {
             throw Failure(tr(
                 "Apple 自动选语言需要 Qwen3-ASR 0.6B，请在转录设置下载，或手动选择语言。",
-                en: "Apple auto-detect requires Qwen3-ASR 0.6B. Download it in Speech Settings or choose a language manually.",
-                fr: "La détection automatique Apple nécessite Qwen3-ASR 0.6B. Télécharge-le dans Dictée ou choisis la langue.",
-                es: "La detección automática de Apple requiere Qwen3-ASR 0.6B. Descárgalo en Voz o elige el idioma manualmente."))
+                en: "Apple auto-detect requires Qwen3-ASR 0.6B. Download it in Speech Settings or choose a language manually."))
         }
         let source = BufferedFrames(frames)
         var buffered = [Frame](), sample = Data()
@@ -108,20 +104,18 @@ extension Recognition {
             "", "detect", sample.base64EncodedString(), model: .small)
         let installed = await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) }
         let code = try appleLocale(for: detected, installed: installed)
-        await reportSwitch(tr("Apple Speech 已自动选择 ", en: "Apple Speech selected ", fr: "Apple Speech a choisi ", es: "Apple Speech seleccionó ") + code)
+        await reportSwitch(tr("Apple Speech 已自动选择 ", en: "Apple Speech selected ") + code)
         try await apple(source.stream(startingWith: buffered), code, emit)
     }
 
     static func whisperFailure(_ settings: Settings, _ error: Error) -> String {
         let l = settings.resolvedLanguage
         let url = URL(string: settings.whisper)
-        let host = url?.host ?? tr("地址无效", en: "invalid URL", fr: "URL invalide", es: "URL no válida", in: l)
+        let host = url?.host ?? tr("地址无效", en: "invalid URL", in: l)
         let endpoint = host + (url?.port.map { ":\($0)" } ?? "")
         return tr(
             "Whisper 转录服务 \(endpoint) 连接或识别失败。请检查 whisper-server 是否已启动及地址是否正确。",
             en: "Whisper server \(endpoint) failed. Check that whisper-server is running and the URL is correct. ",
-            fr: "Échec du serveur Whisper \(endpoint). Vérifie que whisper-server est lancé et que l'URL est correcte. ",
-            es: "Error en el servidor Whisper \(endpoint). Comprueba que whisper-server esté activo y la URL sea correcta. ",
             in: l) + error.localizedDescription
     }
 

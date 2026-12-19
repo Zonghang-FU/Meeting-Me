@@ -4,6 +4,8 @@
 
 # Meeting Me
 
+**Glose** · Meeting Me 的 iOS 姐妹项目 · [App Store](https://apps.apple.com/app/id6845801950) · [GitHub](https://github.com/Zonghang-FU/Glose)
+
 **超高性能本地双语实时翻译 & Mac 原生 AI 会议助手 · 纯血 Swift 打造，告别天价订阅！** ✨
 
 媲美人工的本地实时翻译 · GPU 流式转录 · 本地 Micro-RAG 知识库 · 联网上下文问答 · 免费 Cluely 替代方案 🚀
@@ -17,7 +19,11 @@
 ![Keychain](docs/images/badges/keychain.svg)
 [![Download](docs/images/badges/download.svg)](https://github.com/Zonghang-FU/Meeting-Me/releases/latest)
 
-[English](README.md) · 简体中文 · [Français](README.fr.md) · [Español](README.es.md) · [✨ 功能详解](#完整功能介绍) · [🚀 快速开始](#快速开始) · [📖 完整指南](GUIDE.md)
+[English](README.md) · 简体中文 · [Français](README.fr.md) · [Español](README.es.md) · [日本語](README.ja.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+
+[✨ 功能详解](#完整功能介绍) · [🚀 快速开始](#快速开始) · [📖 完整指南](GUIDE.md)
+
+**3.1 · 11 种界面语言**。在 **设置 → 通用** 中选择语言或跟随系统。系统语言暂未支持时默认使用英文。语音识别、翻译目标和 AI 回答语言可以分别设置。[语言包维护说明](docs/Localization.md)。
 
 > **3.0 新功能 · 用 Apple Intelligence 实时翻译**
 >
@@ -29,7 +35,7 @@
 
 开一场两小时的全英文会议？边听边看顺滑的双语字幕，走神漏听随时往回翻！轮到你发言时，轻按快捷键，AI 自动结合完整会议上下文，并在你开启 **`📚 RAG`** 时检索你的**本地项目文档与历史会议知识库**，帮你组织好“直接能说出口”的自然回答 💬 散会之后，分轨录音、带时间戳的全文转录和结构化纪要全部稳稳留在你自己的 Mac 里。
 
-**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地 Metal GPU `Hy-MT3 1.8B`（无需 Ollama）/ Ollama / Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。原生内置**简体中文、English、Français、Español** 四语界面（系统语言不在支持列表时自动默认使用 **English**），且界面语言与 AI 回答语言（`{targetlanguage}`）完全独立可配。
+**整套流程可以 100% 本地离线免费跑完！** 使用 **Apple Speech** 或 **MLX GPU 转录** + **本地 Metal GPU `Hy-MT3 1.8B`（无需 Ollama）/ Ollama / Apple 离线翻译** + **本地 GGUF（`Qwen3-Embedding-0.6B`）/ Ollama 知识库 RAG** + **本机 Ollama 大模型**，一分钱 API 费都不用花，无任何会议机器人进会。
 
 ---
 
@@ -57,7 +63,7 @@
 
 而 Meeting Me 把隐身模式、本地 GPU 转录、实时双语字幕、本地 Micro-RAG 文档知识库、自定义提示词和全上下文 AI 问答全部做进了免费开源的轻量级 Mac 原生应用里，**$0 订阅，随你畅用**！
 
-| 你最关心的事 | Meeting Me 3.0 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
+| 你最关心的事 | Meeting Me 3.1 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ 隐身模式与窗口保护 | **全免费内置！** 窗口截屏保护（`sharingType = .none`）、限时隐藏、鼠标直通与按住交互、Dock 伪装图标、全自定义全局快捷键 | 价格昂贵，隐身模式（Pro + Undetectability）要价 **$249.99** |
 | 📚 本地 Micro-RAG 文档知识库 | **免费内置且可独立总开关！** 支持整个文件夹（PDF/DOCX/MD/代码）+ 历史会议向量索引、本地 GGUF / Ollama / 在线模型、三级精排与会中按需开关 | 免费版限制文件数量与上下文 |
@@ -171,7 +177,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/settings-general.png" width="820" alt="Settings General 界面预览：四语界面切换、独立 AI 回答语言 {targetlanguage} 与无活动自动结束">
+  <img src="docs/images/settings-general.png" width="820" alt="Settings General 界面预览：界面语言切换、独立 AI 回答语言 {targetlanguage} 与无活动自动结束">
 </p>
 
 <p align="center">
@@ -186,9 +192,9 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v3.0-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v3.1-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
-3. 从「应用程序」打开 Meeting Me。3.0 版已使用 Developer ID 签名并通过 Apple 公证。
+3. 从「应用程序」打开 Meeting Me。3.1 版已使用 Developer ID 签名并通过 Apple 公证。
 
 > 移入 `/Applications` 后，后续版本可直接在 **「设置 → 通用 → 检查更新」** 中一键自动更新并重启。
 
@@ -203,7 +209,7 @@ open "dist/Meeting Me.app"
 
 ### 首次使用配置
 
-1. 🌍 可随时在 **「设置 → 通用」** 切换语言（简体中文 / English / Français / Español / 跟随系统；若系统语言不在支持列表中自动默认英文）。
+1. 🌍 可随时在 **「设置 → 通用」** 切换语言（11 种语言或跟随系统）。
 2. 🎧 在 **「设置 → 声音」** 选好模式与音频设备，点击 **测试声音** 确认电平跳动。
 3. 🗣️ 在 **「设置 → 转录」** 下载 Apple Speech 语言包，或点击下载 MLX 模型（缺失 `uv` 时会自动按需下载独立版 `uv` 与 Python 3.12 环境）。
 4. 📚 *（可选）* 在 **「文档」**（或 **「设置 → 通用」**）打开 RAG 知识库总开关，下载本地 GGUF 模型或选择 Ollama / 在线模型，关联项目文件夹并点击 **建立索引**。
@@ -224,4 +230,4 @@ open "dist/Meeting Me.app"
 
 Copyright © 2026 Zonghang FU
 
-Meeting Me 整个项目采用 [GNU 通用公共许可证第 3 版](LICENSE)（仅限第 3 版，`GPL-3.0-only`），覆盖项目自有的源代码、脚本、文档和资源。第三方组件和模型沿用各自的许可证。此前按 MIT 许可证分发的副本仍保留原有授权。
+Meeting Me 整个项目采用 [GNU 通用公共许可证第 3 版](LICENSE)（仅限第 3 版，`GPL-3.0-only`），覆盖项目自有的源代码、脚本、文档和资源。第三方组件和模型沿用各自的许可证。

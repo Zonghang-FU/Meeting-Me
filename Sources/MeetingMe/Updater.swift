@@ -36,7 +36,7 @@ enum UpdateState: Equatable {
     private var activeTask: Task<Void, Never>?
 
     var currentVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.1"
     }
 
     var isBusy: Bool {
@@ -77,7 +77,7 @@ enum UpdateState: Equatable {
             let htmlURL = URL(string: htmlStr),
             htmlURL.scheme?.lowercased() == "https"
         else {
-            throw Failure(tr("无法解析 GitHub Release 信息。", en: "Could not parse GitHub Release payload.", fr: "Impossible de lire la version GitHub.", es: "No se pudo leer la versión de GitHub."))
+            throw Failure(tr("无法解析 GitHub Release 信息。", en: "Could not parse GitHub Release payload."))
         }
         let version = tag.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
         let title = (json["name"] as? String)?.clean ?? tag
@@ -160,7 +160,7 @@ enum UpdateState: Equatable {
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
                 if manual {
-                    state = .failed(tr("检查更新失败（GitHub HTTP \(code)）", en: "Update check failed (GitHub HTTP \(code))", fr: "Échec de vérification (HTTP \(code))", es: "Error al comprobar actualizaciones (HTTP \(code))", in: l))
+                    state = .failed(tr("检查更新失败（GitHub HTTP \(code)）", en: "Update check failed (GitHub HTTP \(code))", in: l))
                 } else {
                     state = .idle
                 }
@@ -178,7 +178,7 @@ enum UpdateState: Equatable {
             }
         } catch {
             if manual {
-                state = .failed(tr("无法连接 GitHub 检查更新：", en: "Unable to reach GitHub: ", fr: "Impossible de contacter GitHub : ", es: "No se pudo conectar con GitHub: ", in: l) + error.localizedDescription)
+                state = .failed(tr("无法连接 GitHub 检查更新：", en: "Unable to reach GitHub: ", in: l) + error.localizedDescription)
             } else {
                 state = .idle
             }
@@ -192,14 +192,12 @@ enum UpdateState: Equatable {
             state = .failed(tr(
                 "请先结束当前会议或等待任务完成后再更新。",
                 en: "Please finish the current meeting or active download/indexing before updating.",
-                fr: "Termine la réunion ou les tâches en cours avant de mettre à jour.",
-                es: "Finaliza la reunión o tareas activas antes de actualizar.",
                 in: l))
             return
         }
         guard let zipURL = release.zipAssetURL else {
             NSWorkspace.shared.open(release.htmlURL)
-            state = .failed(tr("该版本未提供自动更新 ZIP 包，已为你打开 GitHub Release 页面。", en: "No auto-update ZIP asset found; opened the GitHub Release page.", fr: "Aucun ZIP trouvé ; page GitHub ouverte.", es: "No se encontró ZIP; se abrió la página de GitHub.", in: l))
+            state = .failed(tr("该版本未提供自动更新 ZIP 包，已为你打开 GitHub Release 页面。", en: "No auto-update ZIP asset found; opened the GitHub Release page.", in: l))
             return
         }
         let targetApp = Bundle.main.bundleURL.standardizedFileURL
@@ -208,13 +206,11 @@ enum UpdateState: Equatable {
             state = .failed(tr(
                 "当前应用运行在只读位置（如 DMG 映像或开发目录），无法原地覆盖。请将 Meeting Me.app 拖入「应用程序」文件夹后再使用自动更新，或从刚打开的 GitHub 页面手动更新。",
                 en: "Meeting Me is running from a read-only or non-bundle location. Move Meeting Me.app into /Applications to use automatic updates, or download from the opened GitHub page.",
-                fr: "Meeting Me s'exécute depuis un emplacement en lecture seule. Déplace-le dans /Applications pour la mise à jour automatique.",
-                es: "Meeting Me se ejecuta desde una ubicación de solo lectura. Muévelo a /Applications para usar la actualización automática.",
                 in: l))
             return
         }
 
-        state = .downloading(0, tr("正在下载 \(release.tagName)…", en: "Downloading \(release.tagName)...", fr: "Téléchargement de \(release.tagName)…", es: "Descargando \(release.tagName)…", in: l))
+        state = .downloading(0, tr("正在下载 \(release.tagName)…", en: "Downloading \(release.tagName)...", in: l))
         activeTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -228,7 +224,7 @@ enum UpdateState: Equatable {
                     Task { @MainActor in
                         self?.state = .downloading(
                             frac,
-                            tr("正在下载 \(release.tagName) · \(Int(frac * 100))%", en: "Downloading \(release.tagName) · \(Int(frac * 100))%", fr: "Téléchargement \(release.tagName) · \(Int(frac * 100)) %", es: "Descargando \(release.tagName) · \(Int(frac * 100))%", in: l)
+                            tr("正在下载 \(release.tagName) · \(Int(frac * 100))%", en: "Downloading \(release.tagName) · \(Int(frac * 100))%", in: l)
                         )
                     }
                 }
@@ -237,10 +233,10 @@ enum UpdateState: Equatable {
                 let expectedSHA = try await self.resolveExpectedSHA256(for: release)
                 if let expectedSHA, expectedSHA != actualSHA {
                     try? FileManager.default.removeItem(at: staging)
-                    throw Failure(tr("安装包 SHA-256 校验失败，已取消更新。", en: "Archive SHA-256 verification failed; update aborted.", fr: "Échec de vérification SHA-256.", es: "Falló la verificación SHA-256.", in: l))
+                    throw Failure(tr("安装包 SHA-256 校验失败，已取消更新。", en: "Archive SHA-256 verification failed; update aborted.", in: l))
                 }
 
-                self.state = .installing(tr("正在校验并解压新版应用…", en: "Verifying and extracting update...", fr: "Vérification et extraction…", es: "Verificando y extrayendo…", in: l))
+                self.state = .installing(tr("正在校验并解压新版应用…", en: "Verifying and extracting update...", in: l))
                 let extractDir = staging.appendingPathComponent("extracted", isDirectory: true)
                 try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
                 try await Task.detached(priority: .userInitiated) {
@@ -249,7 +245,7 @@ enum UpdateState: Equatable {
 
                 guard let newApp = Self.locateAppBundle(under: extractDir) else {
                     try? FileManager.default.removeItem(at: staging)
-                    throw Failure(tr("压缩包内未找到 Meeting Me.app。", en: "Meeting Me.app was not found inside the downloaded archive.", fr: "Meeting Me.app introuvable dans l'archive.", es: "No se encontró Meeting Me.app en el archivo.", in: l))
+                    throw Failure(tr("压缩包内未找到 Meeting Me.app。", en: "Meeting Me.app was not found inside the downloaded archive.", in: l))
                 }
 
                 try await Task.detached(priority: .userInitiated) {
@@ -257,7 +253,7 @@ enum UpdateState: Equatable {
                     try Self.validateAppBundle(newApp, expectedMinVersion: release.version)
                 }.value
 
-                self.state = .installing(tr("正在替换并重启应用…", en: "Applying update and relaunching...", fr: "Installation et redémarrage…", es: "Aplicando actualización y reiniciando…", in: l))
+                self.state = .installing(tr("正在替换并重启应用…", en: "Applying update and relaunching...", in: l))
                 await session.rag.shutdown()
                 for model in LocalModel.allCases {
                     await MLXSpeech.worker(model).unload()
@@ -465,16 +461,16 @@ struct UpdateSettingsSection: View {
 
     var body: some View {
         let l = s.lang
-        Section(tr("软件更新", en: "Software Update", fr: "Mise à jour", es: "Actualizaciones", in: l)) {
+        Section(tr("软件更新", en: "Software Update", in: l)) {
             Toggle(
-                tr("启动时自动检查更新", en: "Automatically check for updates on launch", fr: "Vérifier automatiquement au lancement", es: "Comprobar actualizaciones al iniciar", in: l),
+                tr("启动时自动检查更新", en: "Automatically check for updates on launch", in: l),
                 isOn: $s.settings.autoCheckUpdates
             )
             HStack {
                 statusLabel(in: l)
                 Spacer()
                 if case .available(let rel) = updater.state {
-                    Button(tr("自动更新并重启", en: "Update & Relaunch", fr: "Mettre à jour", es: "Actualizar y reiniciar", in: l)) {
+                    Button(tr("自动更新并重启", en: "Update & Relaunch", in: l)) {
                         updater.installUpdate(rel, session: s)
                     }
                     .buttonStyle(.borderedProminent).tint(.jade)
@@ -482,8 +478,8 @@ struct UpdateSettingsSection: View {
                 }
                 Button(
                     updater.state == .checking
-                        ? tr("检查中…", en: "Checking...", fr: "Vérification…", es: "Comprobando…", in: l)
-                        : tr("检查更新", en: "Check for Updates", fr: "Vérifier", es: "Buscar actualizaciones", in: l)
+                        ? tr("检查中…", en: "Checking...", in: l)
+                        : tr("检查更新", en: "Check for Updates", in: l)
                 ) {
                     Task { await updater.checkForUpdates(manual: true) }
                 }
@@ -495,7 +491,7 @@ struct UpdateSettingsSection: View {
                     HStack {
                         Text(msg).font(.caption)
                         Spacer()
-                        Button(tr("取消", en: "Cancel", fr: "Annuler", es: "Cancelar", in: l)) {
+                        Button(tr("取消", en: "Cancel", in: l)) {
                             updater.cancelDownload()
                         }.controlSize(.small)
                     }
@@ -508,12 +504,12 @@ struct UpdateSettingsSection: View {
                 }
             } else if case .available(let rel) = updater.state {
                 HStack {
-                    Button(tr("打开 GitHub Release 页面", en: "Open GitHub Release", fr: "Voir sur GitHub", es: "Ver en GitHub", in: l)) {
+                    Button(tr("打开 GitHub Release 页面", en: "Open GitHub Release", in: l)) {
                         NSWorkspace.shared.open(rel.htmlURL)
                     }.buttonStyle(.link).font(.caption)
                     Spacer()
                     if !rel.notes.isEmpty {
-                        Button(showNotes ? tr("收起更新说明", en: "Hide Notes", fr: "Masquer notes", es: "Ocultar notas", in: l) : tr("查看更新说明", en: "Release Notes", fr: "Notes de version", es: "Notas", in: l)) {
+                        Button(showNotes ? tr("收起更新说明", en: "Hide Notes", in: l) : tr("查看更新说明", en: "Release Notes", in: l)) {
                             showNotes.toggle()
                         }.buttonStyle(.link).font(.caption)
                     }
@@ -535,22 +531,22 @@ struct UpdateSettingsSection: View {
     private func statusLabel(in l: AppLanguage) -> some View {
         switch updater.state {
         case .idle:
-            Text(tr("当前版本：v\(updater.currentVersion)", en: "Current version: v\(updater.currentVersion)", fr: "Version actuelle : v\(updater.currentVersion)", es: "Versión actual: v\(updater.currentVersion)", in: l))
+            Text(tr("当前版本：v\(updater.currentVersion)", en: "Current version: v\(updater.currentVersion)", in: l))
                 .font(.callout).foregroundStyle(.secondary)
         case .checking:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text(tr("正在连接 GitHub 检查最新版本…", en: "Checking GitHub for the latest release...", fr: "Vérification sur GitHub…", es: "Comprobando GitHub…", in: l))
+                Text(tr("正在连接 GitHub 检查最新版本…", en: "Checking GitHub for the latest release...", in: l))
                     .font(.callout)
             }
         case .upToDate(let v):
             Label(
-                tr("已是最新版本（v\(v)）", en: "Up to date (v\(v))", fr: "À jour (v\(v))", es: "Actualizado (v\(v))", in: l),
+                tr("已是最新版本（v\(v)）", en: "Up to date (v\(v))", in: l),
                 systemImage: "checkmark.circle.fill"
             ).font(.callout).foregroundStyle(Color.jade)
         case .available(let rel):
             Label(
-                tr("发现新版本 \(rel.tagName)（当前 v\(updater.currentVersion)）", en: "New version \(rel.tagName) available (current v\(updater.currentVersion))", fr: "Nouvelle version \(rel.tagName) disponible", es: "Nueva versión \(rel.tagName) disponible", in: l),
+                tr("发现新版本 \(rel.tagName)（当前 v\(updater.currentVersion)）", en: "New version \(rel.tagName) available (current v\(updater.currentVersion))", in: l),
                 systemImage: "arrow.down.circle.fill"
             ).font(.callout).foregroundStyle(Color.jade)
         case .downloading(_, let msg):

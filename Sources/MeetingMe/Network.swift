@@ -3,12 +3,12 @@ import Security
 
 typealias JSON = [String: Any]
 func object(_ data: Data) throws -> JSON {
-    guard let json = try JSONSerialization.jsonObject(with: data) as? JSON else { throw Failure(tr("服务返回了无法识别的数据", en: "Service returned unrecognized data", fr: "Le service a renvoyé des données non reconnues", es: "El servicio devolvió datos no reconocidos")) }
+    guard let json = try JSONSerialization.jsonObject(with: data) as? JSON else { throw Failure(tr("服务返回了无法识别的数据", en: "Service returned unrecognized data")) }
     return json
 }
 func encoded(_ value: Any) throws -> Data { try JSONSerialization.data(withJSONObject: value) }
 func nonempty(_ text: String?) throws -> String {
-    guard let text, !text.clean.isEmpty else { throw Failure(tr("服务未返回有效内容", en: "Service returned empty content", fr: "Le service a renvoyé une réponse vide", es: "El servicio no devolvió contenido válido")) }
+    guard let text, !text.clean.isEmpty else { throw Failure(tr("服务未返回有效内容", en: "Service returned empty content")) }
     return text.clean
 }
 extension Data {
@@ -30,7 +30,7 @@ enum HTTP {
         timeout: Double = 8
     ) throws -> URLRequest {
         guard let url = URL(string: path), ["http", "https", "wss"].contains(url.scheme ?? ""), url.host != nil
-        else { throw Failure(tr("服务地址无效", en: "Invalid service URL", fr: "URL de service invalide", es: "URL de servicio no válida")) }
+        else { throw Failure(tr("服务地址无效", en: "Invalid service URL")) }
         var r = URLRequest(url: url, timeoutInterval: timeout)
         r.httpMethod = body == nil ? "GET" : "POST"
         r.httpBody = body
@@ -81,14 +81,14 @@ actor GoogleAuth {
             try Task.checkCancellation()
             if index > 0 {
                 await reportSwitch(
-                    service + tr("切换到 Google 账号 ", en: " switched to Google account ", fr: " basculé sur le compte Google ", es: " cambiado a la cuenta de Google ", in: L10n.current) + String(id + 1))
+                    service + tr("切换到 Google 账号 ", en: " switched to Google account ", in: L10n.current) + String(id + 1))
             }
             do {
                 let result = try await HTTP.json(url, body, headers: headers(id), timeout: timeout)
                 preferred[service] = id
                 return result
             } catch {
-                reasons.append(tr("账号 ", en: "Account ", fr: "Compte ", es: "Cuenta ") + String(id + 1) + " · " + error.localizedDescription)
+                reasons.append(tr("账号 ", en: "Account ") + String(id + 1) + " · " + error.localizedDescription)
             }
         }
         throw Failure(reasons.joined(separator: " / "))
@@ -101,7 +101,7 @@ actor GoogleAuth {
         let account = try object(Data(raw.utf8))
         guard let email = account["client_email"] as? String, let pem = account["private_key"] as? String,
             let der = Data(base64Encoded: pem.split(separator: "\n").filter { !$0.hasPrefix("-") }.joined())
-        else { throw Failure(tr("Google 服务账号格式错误", en: "Invalid Google service account format", fr: "Format de compte de service Google invalide", es: "Formato de cuenta de servicio de Google no válido")) }
+        else { throw Failure(tr("Google 服务账号格式错误", en: "Invalid Google service account format")) }
         // Service accounts use PKCS#8. Security accepts the inner RSA PKCS#1 key.
         var reader = DER(data: der)
         var sequence = DER(data: try reader.read(0x30))
@@ -111,7 +111,7 @@ actor GoogleAuth {
         let attrs =
             [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary
         guard let key = SecKeyCreateWithData(keyBytes as CFData, attrs, nil) else {
-            throw Failure(tr("Google 服务账号私钥无效", en: "Invalid Google service account private key", fr: "Clé privée du compte de service Google invalide", es: "Clave privada de la cuenta de servicio de Google no válida"))
+            throw Failure(tr("Google 服务账号私钥无效", en: "Invalid Google service account private key"))
         }
         let now = Int(Date().timeIntervalSince1970)
         let url = "https://oauth2.googleapis.com/token"
@@ -123,7 +123,7 @@ actor GoogleAuth {
         guard
             let sig = SecKeyCreateSignature(
                 key, .rsaSignatureMessagePKCS1v15SHA256, Data(input.utf8) as CFData, nil) as Data?
-        else { throw Failure(tr("服务账号签名失败", en: "Failed to sign service account token", fr: "Échec de signature du compte de service", es: "Error al firmar la cuenta de servicio")) }
+        else { throw Failure(tr("服务账号签名失败", en: "Failed to sign service account token")) }
         let body =
             "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + input + "." + sig.url64
         let result = try await HTTP.send(
@@ -137,20 +137,20 @@ private struct DER {
     let data: Data
     var cursor = 0
     mutating func byte() throws -> Int {
-        guard cursor < data.count else { throw Failure(tr("私钥不完整", en: "Incomplete private key", fr: "Clé privée incomplète", es: "Clave privada incompleta")) }
+        guard cursor < data.count else { throw Failure(tr("私钥不完整", en: "Incomplete private key")) }
         defer { cursor += 1 }
         return Int(data[cursor])
     }
     mutating func read(_ tag: Int) throws -> Data {
-        guard try byte() == tag else { throw Failure(tr("需要 PKCS#8 私钥", en: "PKCS#8 private key required", fr: "Clé privée PKCS#8 requise", es: "Se requiere una clave privada PKCS#8")) }
+        guard try byte() == tag else { throw Failure(tr("需要 PKCS#8 私钥", en: "PKCS#8 private key required")) }
         var n = try byte()
         if n >= 128 {
             let count = n - 128
-            guard (1...4).contains(count) else { throw Failure(tr("私钥长度无效", en: "Invalid private key length", fr: "Longueur de clé privée invalide", es: "Longitud de clave privada no válida")) }
+            guard (1...4).contains(count) else { throw Failure(tr("私钥长度无效", en: "Invalid private key length")) }
             n = 0
             for _ in 0..<count { n = try n * 256 + byte() }
         }
-        guard n <= data.count - cursor else { throw Failure(tr("私钥不完整", en: "Incomplete private key", fr: "Clé privée incomplète", es: "Clave privada incompleta")) }
+        guard n <= data.count - cursor else { throw Failure(tr("私钥不完整", en: "Incomplete private key")) }
         defer { cursor += n }
         return data.subdata(in: cursor..<(cursor + n))
     }
@@ -317,9 +317,9 @@ enum Models {
             await progress(
                 (errors.isEmpty
                     ? (webSearch
-                        ? tr("正在联网搜索 ", en: "Searching web via ", fr: "Recherche web via ", es: "Buscando en la web con ", in: l)
-                        : tr("正在请求 ", en: "Requesting ", fr: "Requête vers ", es: "Consultando ", in: l))
-                    : tr("上一个模型失败，切换到 ", en: "Previous model failed, switching to ", fr: "Modèle précédent en échec, bascule vers ", es: "El modelo anterior falló, cambiando a ", in: l))
+                        ? tr("正在联网搜索 ", en: "Searching web via ", in: l)
+                        : tr("正在请求 ", en: "Requesting ", in: l))
+                    : tr("上一个模型失败，切换到 ", en: "Previous model failed, switching to ", in: l))
                     + name)
             do {
                 let text: String
@@ -336,8 +336,8 @@ enum Models {
         throw Failure(
             errors.isEmpty
                 ? (webSearch
-                    ? tr("没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。", en: "No web-search model configured. Enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.", fr: "Aucun modèle compatible recherche web configuré. Active un modèle DeepSeek, Gemini, OpenAI, Anthropic ou OpenRouter dans Réglages → Modèles.", es: "No hay ningún modelo con búsqueda web configurado. Activa un modelo de DeepSeek, Gemini, OpenAI, Anthropic u OpenRouter en Ajustes → Modelos.", in: l)
-                    : tr("请在设置的「回答模型」中选择并启用模型。", en: "Please select and enable a model in Settings → Models.", fr: "Sélectionne et active un modèle dans Réglages → Modèles.", es: "Selecciona y activa un modelo en Ajustes → Modelos.", in: l))
+                    ? tr("没有配置可以联网的模型。请在「设置 → 回答模型」中启用 DeepSeek、Gemini、OpenAI、Anthropic 或 OpenRouter 模型。", en: "No web-search model configured. Enable a DeepSeek, Gemini, OpenAI, Anthropic, or OpenRouter model in Settings → Models.", in: l)
+                    : tr("请在设置的「回答模型」中选择并启用模型。", en: "Please select and enable a model in Settings → Models.", in: l))
                 : errors.joined(separator: "\n"))
     }
 }

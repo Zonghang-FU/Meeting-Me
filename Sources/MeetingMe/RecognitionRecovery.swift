@@ -105,7 +105,7 @@ extension Recognition {
                     })
                 if (backend == .soniox || backend == .deepgram) && !buffer.ended {
                     let name = backend.title(in: settings.resolvedLanguage)
-                    throw Failure(tr("\(name) 提前结束了连接", en: "\(name) closed the connection early", fr: "\(name) a fermé la connexion trop tôt", es: "\(name) cerró la conexión antes de tiempo", in: settings.resolvedLanguage))
+                    throw Failure(tr("\(name) 提前结束了连接", en: "\(name) closed the connection early", in: settings.resolvedLanguage))
                 }
                 return
             } catch {
@@ -117,7 +117,7 @@ extension Recognition {
                     ? whisperFailure(settings, error) : backend.title(in: l) + " · " + error.localizedDescription
                 guard order.indices.contains(index + 1) else { throw Failure(reason) }
                 warn(
-                    tr("转录切换至 ", en: "Transcription switched to ", fr: "Transcription basculée vers ", es: "Transcripción cambiada a ", in: l)
+                    tr("转录切换至 ", en: "Transcription switched to ", in: l)
                         + order[index + 1].title(in: l) + " · " + reason)
             }
         }
