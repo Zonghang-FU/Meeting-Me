@@ -63,7 +63,7 @@
 
 而 Meeting Me 把隐身模式、本地 GPU 转录、实时双语字幕、本地 Micro-RAG 文档知识库、自定义提示词和全上下文 AI 问答全部做进了免费开源的轻量级 Mac 原生应用里，**$0 订阅，随你畅用**！
 
-| 你最关心的事 | Meeting Me 3.1 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
+| 你最关心的事 | Meeting Me 3.1.1 ✨ | [Cluely 官方方案](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ 隐身模式与窗口保护 | **全免费内置！** 窗口截屏保护（`sharingType = .none`）、限时隐藏、鼠标直通与按住交互、Dock 伪装图标、全自定义全局快捷键 | 价格昂贵，隐身模式（Pro + Undetectability）要价 **$249.99** |
 | 📚 本地 Micro-RAG 文档知识库 | **免费内置且可独立总开关！** 支持整个文件夹（PDF/DOCX/MD/代码）+ 历史会议向量索引、本地 GGUF / Ollama / 在线模型、三级精排与会中按需开关 | 免费版限制文件数量与上下文 |
@@ -192,9 +192,9 @@
 
 ### 方式一 · 直接下载免编译版 *（推荐，无需 Xcode）*
 
-1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v3.1-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest) 下载 `Meeting-Me-v3.1.1-macOS-arm64.dmg`（或 `.zip`）。
 2. 双击打开 DMG 镜像，将 `Meeting Me.app` 拖入 `/Applications`（应用程序）即可安装。
-3. 从「应用程序」打开 Meeting Me。3.1 版已使用 Developer ID 签名并通过 Apple 公证。
+3. 从「应用程序」打开 Meeting Me。3.1.1 版已使用 Developer ID 签名并通过 Apple 公证。
 
 > 移入 `/Applications` 后，后续版本可直接在 **「设置 → 通用 → 检查更新」** 中一键自动更新并重启。
 

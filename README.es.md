@@ -63,7 +63,7 @@ La traducción integrada de **Microsoft Teams**, **Google Meet** o **Zoom** suel
 
 Meeting Me incluye gratis protección al compartir pantalla, transcripción local en GPU Apple Silicon, subtítulos bilingües, base documental Micro-RAG modular, prompts editables y asistente IA con contexto completo en una app Mac nativa ligera por **$0**.
 
-| Lo que te importa | Meeting Me 3.1 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
+| Lo que te importa | Meeting Me 3.1.1 ✨ | [Planes de Cluely](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ Modo oculto y protección | **¡100 % gratis e integrado!** Protección de captura (`sharingType = .none`), ocultación breve, paso de clic y retención, icono del Dock, atajos globales | Muy caro — el modo oculto (**Pro + Undetectability**) cuesta **$249.99** |
 | 📚 Base documental Micro-RAG local | **Integrado y desactivable.** Indexa carpetas completas (PDF/DOCX/MD/Código) + reuniones pasadas con GGUF local, Ollama o APIs con rerank de 3 niveles | Limitado en Starter |
@@ -173,9 +173,9 @@ Requiere un Mac **Apple Silicon** con **macOS 15.0+ (Sequoia)**. *(Apple Speech 
 
 ### Opción 1 · Descargar app precompilada *(sin Xcode)*
 
-1. Descarga `Meeting-Me-v3.1-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Descarga `Meeting-Me-v3.1.1-macOS-arm64.dmg` (o `.zip`) desde [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Arrastra `Meeting Me.app` a `/Applications`.
-3. Abre Meeting Me desde Aplicaciones. La versión 3.1 está firmada con Developer ID y notarizada por Apple.
+3. Abre Meeting Me desde Aplicaciones. La versión 3.1.1 está firmada con Developer ID y notarizada por Apple.
 
 ### Opción 2 · Compilar desde el código fuente
 

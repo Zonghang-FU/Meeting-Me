@@ -63,7 +63,7 @@ Most built-in meeting captions (**Microsoft Teams**, **Google Meet**, **Zoom**) 
 
 Meeting Me delivers stealth window protection, Apple Silicon GPU transcription, bilingual captions, a modular local Micro-RAG knowledge base, editable prompts, and full-context AI Q&A in a tiny native Mac app for **$0**.
 
-| What matters to you | Meeting Me 3.1 ✨ | [Cluely Pricing](https://cluely.com/pricing) |
+| What matters to you | Meeting Me 3.1.1 ✨ | [Cluely Pricing](https://cluely.com/pricing) |
 | --- | --- | --- |
 | 🕵️ Stealth mode & window protection | **100% free & built-in!** Screen-capture protection (`sharingType = .none`), brief hiding, click-through & hold-to-interact, Dock icon disguise, custom global hotkeys | Expensive — stealth mode (**Pro + Undetectability**) costs **$249.99** |
 | 📚 Local Micro-RAG knowledge base | **Built-in & optional!** Index entire local folders (PDF/DOCX/MD/Code) + past meetings via local GGUF, Ollama, or online APIs with 3-tier reranking and per-call toggle | Starter limits attached files & context |
@@ -192,9 +192,9 @@ Requires **macOS 15.0+ (Sequoia)** on **Apple Silicon**. *(Built-in Apple Speech
 
 ### Option 1 · Download Prebuilt App *(Recommended — No Xcode needed)*
 
-1. Download `Meeting-Me-v3.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
+1. Download `Meeting-Me-v3.1.1-macOS-arm64.dmg` (or `.zip`) from [**GitHub Releases**](https://github.com/Zonghang-FU/Meeting-Me/releases/latest).
 2. Open the DMG and drag `Meeting Me.app` into `/Applications`.
-3. Open Meeting Me from Applications. Version 3.1 is signed with Developer ID and notarized by Apple.
+3. Open Meeting Me from Applications. Version 3.1.1 is signed with Developer ID and notarized by Apple.
 
 > Future updates can be installed directly from **Settings → General → Check for Updates** once the app is inside `/Applications`.
 
